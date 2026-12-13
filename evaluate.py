@@ -9,7 +9,7 @@ from pathlib import Path
 import torch
 from safetensors import safe_open
 
-from quantize import PROJECTIONS, SHIFTS
+from quantize import PROJECTIONS, SHIFTS, source_tensors
 
 METHODS = ("original", "int4", "absmean", "exact")
 ROOT = Path("output")
@@ -27,7 +27,7 @@ def windows(length):
         first = end
 
 
-def restore(saved, name):
+def restore(saved, name, limit=7):
     qw, qz, idx, scales = (saved.get_tensor(name + "." + key)
                             for key in ("qweight", "qzeros", "g_idx", "scales"))
     if not torch.equal(idx, torch.arange(qw.size(0) * 8) // 32):
@@ -35,19 +35,21 @@ def restore(saved, name):
     if not (qz == 0x77777777).all() or scales.dtype != torch.float16:
         raise ValueError(f"unexpected zero point or scale format in {name}")
     codes = ((qw.T.unsqueeze(-1) >> SHIFTS) & 15) - 8
+    if not (codes.abs() <= limit).all() or not (torch.isfinite(scales) & (scales > 0)).all():
+        raise ValueError(f"invalid codes or scales in {name}")
     return (codes.reshape(*scales.T.shape, 32) * scales.T.float().unsqueeze(-1)).flatten(1)
 
 
-def load_variant(base, source, method):
+def load_variant(base, source, method, root=ROOT):
     model = copy.deepcopy(base)
     error = zeros = size = 0
-    with safe_open(source / "model.safetensors", framework="pt") as orig, \
-         safe_open(ROOT / method / "model.safetensors", framework="pt") as saved:
+    with source_tensors(source) as orig, \
+         safe_open(root / method / "model.safetensors", framework="pt") as saved:
         for i in range(base.config.num_hidden_layers):
             for proj in PROJECTIONS:
                 name = f"model.layers.{i}.{proj}"
-                w = restore(saved, name)
-                ref = orig.get_tensor(name + ".weight").float()
+                w = restore(saved, name, 7 if method == "int4" else 1)
+                ref = orig[name + ".weight"].get_tensor(name + ".weight").float()
                 error += (ref - w).square().sum(dtype=torch.float64).item()
                 zeros += (w == 0).sum().item()
                 size += w.numel()

@@ -1,5 +1,6 @@
-"""Qwen3-0.6B の Linear 重みを三値化して GPTQ v1 に格納する。"""
+"""Qwen3 の Linear 重みを量子化して GPTQ v1 に格納する。"""
 import argparse
+from contextlib import ExitStack, contextmanager
 import json
 import shutil
 from pathlib import Path
@@ -19,6 +20,21 @@ FILES = ("generation_config.json", "merges.txt", "tokenizer.json",
 SHIFTS = torch.arange(8, dtype=torch.int32) * 4
 
 
+@contextmanager
+def source_tensors(source):
+    """Map each tensor name to its open safetensors shard."""
+    index = source / "model.safetensors.index.json"
+    with ExitStack() as stack:
+        if not index.exists():
+            f = stack.enter_context(safe_open(source / "model.safetensors", framework="pt"))
+            yield dict.fromkeys(f.keys(), f)
+            return
+        mapping = json.loads(index.read_text())["weight_map"]
+        shards = {path: stack.enter_context(safe_open(source / path, framework="pt"))
+                  for path in set(mapping.values())}
+        yield {name: shards[path] for name, path in mapping.items()}
+
+
 def quantize(weight, method):
     rows, width = weight.shape
     if width % 32:
@@ -27,6 +43,9 @@ def quantize(weight, method):
     if not torch.isfinite(w).all():
         raise ValueError("non-finite weight")
     a = w.abs()
+    rms = method in ("exact_rms", "absmean_rms")
+    if rms:
+        method = method.removesuffix("_rms")
     if method == "int4":
         s = a.amax(1, keepdim=True) / 7
     elif method == "absmean":
@@ -42,6 +61,9 @@ def quantize(weight, method):
         selected.scatter_(1, order, k <= best + 1)
     else:
         raise ValueError(method)
+    if rms:
+        # Preserve group energy, keeping the selected support and signs fixed.
+        s = (w.square().sum(1, keepdim=True) / selected.sum(1, keepdim=True).clamp_min(1)).sqrt()
     s[a.amax(1) == 0] = 1
     scales = s.half().reshape(rows, -1).T.contiguous()
     if not (torch.isfinite(scales) & (scales > 0)).all():
@@ -89,16 +111,16 @@ def convert(source, output, method):
     config = json.loads((source / "config.json").read_text())
     if (config["model_type"] != "qwen3" or not config["tie_word_embeddings"]
             or "quantization_config" in config):
-        raise ValueError(f"expected unquantized {MODEL} with tied embeddings")
+        raise ValueError(f"expected unquantized Qwen3 with tied embeddings")
     targets = {f"model.layers.{i}.{proj}.weight"
                for i in range(config["num_hidden_layers"]) for proj in PROJECTIONS}
     tensors, expected = {}, {}
-    with safe_open(source / "model.safetensors", framework="pt") as model:
+    with source_tensors(source) as model:
         missing = targets.difference(model.keys())
         if missing:
             raise ValueError(f"missing weights: {sorted(missing)}")
         for key in model.keys():
-            w = model.get_tensor(key)
+            w = model[key].get_tensor(key)
             if key not in targets:
                 tensors[key] = w
                 continue
@@ -125,7 +147,7 @@ def convert(source, output, method):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("method", choices=["int4", "absmean", "exact"])
+    parser.add_argument("method", choices=["int4", "absmean", "exact", "exact_rms", "absmean_rms"])
     parser.add_argument("output", type=Path)
     parser.add_argument("--source", type=Path)
     args = parser.parse_args()
