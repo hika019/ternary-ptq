@@ -1,0 +1,17 @@
+{
+  "command": "/usr/bin/python3 smoke.py output/calibration/C",
+  "vllm": "0.33.0+121396e7.dev",
+  "model": "/work/output/calibration/C",
+  "prompt": "The capital of Japan is",
+  "token_ids": [
+    26194,
+    13,
+    576,
+    6722,
+    315,
+    6323,
+    374,
+    26194
+  ],
+  "text": " Tokyo. The capital of Japan is Tokyo"
+}
