@@ -27,7 +27,9 @@ def quantize(weight, method):
     if not torch.isfinite(w).all():
         raise ValueError("non-finite weight")
     a = w.abs()
-    if method == "absmean":
+    if method == "int4":
+        s = a.amax(1, keepdim=True) / 7
+    elif method == "absmean":
         s = a.mean(1, keepdim=True)
         selected = a > s / 2
     elif method == "exact":
@@ -44,7 +46,8 @@ def quantize(weight, method):
     scales = s.half().reshape(rows, -1).T.contiguous()
     if not (torch.isfinite(scales) & (scales > 0)).all():
         raise ValueError("scale is invalid in FP16")
-    return (w.sign() * selected).to(torch.int8).reshape_as(weight), scales
+    codes = (w / s).round().clamp(-7, 7) if method == "int4" else w.sign() * selected
+    return codes.to(torch.int8).reshape_as(weight), scales
 
 
 def pack(codes, scales):
@@ -61,7 +64,7 @@ def pack(codes, scales):
     }
 
 
-def verify(path, expected):
+def verify(path, expected, limit=1):
     with safe_open(path, framework="pt") as saved:
         for name, (codes, scales) in expected.items():
             qw, qz, idx, s = [saved.get_tensor(f"{name}.{key}")
@@ -75,7 +78,7 @@ def verify(path, expected):
             zero = ((qz.unsqueeze(-1) >> SHIFTS) & 15).flatten(1) + 1
             values = ((qw.T.unsqueeze(-1) >> SHIFTS) & 15).flatten(1)
             restored = values - zero[idx].T
-            if not ((zero == 8).all() and (restored.abs() <= 1).all()
+            if not ((zero == 8).all() and (restored.abs() <= limit).all()
                     and torch.equal(restored, codes)):
                 raise ValueError(f"{name}: code mismatch")
             if not torch.equal(restored * s[idx].T, codes * scales.T.repeat_interleave(32, 1)):
@@ -115,14 +118,14 @@ def convert(source, output, method):
         (stage / "config.json").write_text(json.dumps(config, indent=2) + "\n")
         path = stage / "model.safetensors"
         save_file(tensors, path, metadata={"format": "pt"})
-        verify(path, expected)
+        verify(path, expected, 7 if method == "int4" else 1)
         stage.rename(output)
     print(f"{method}: verified {len(expected)} projections in {output}", flush=True)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("method", choices=["absmean", "exact"])
+    parser.add_argument("method", choices=["int4", "absmean", "exact"])
     parser.add_argument("output", type=Path)
     parser.add_argument("--source", type=Path)
     args = parser.parse_args()

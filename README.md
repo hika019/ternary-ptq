@@ -64,3 +64,42 @@ Qwen/Qwen3-0.6B のリビジョンは `c1899de289a04d12100db370d81485cdf75e47ca`
 | `/usr/bin/python3 smoke.py output/exact` | 220, 25, 12, 11, 323, 279, 374, 320 | ` :-, and the is (` |
 
 どちらも8トークンを生成したが、この入力に対して意味のある回答は得られなかった。
+
+## WikiText-2 の品質比較
+
+測定条件と結果は [ternary_ptq_comparison.md](ternary_ptq_comparison.md) を参照。
+元モデルのリビジョンとテストデータを固定し、同じプロジェクト直下で実行する。
+準備には Python、PyArrow、Hugging Face CLI を使用する。取得済みのファイルを指定してもよい。
+
+```bash
+export HF_HOME="$PWD/.hf-cache"
+hf download Qwen/Qwen3-0.6B --revision c1899de289a04d12100db370d81485cdf75e47ca
+test_file=$(hf download Salesforce/wikitext --repo-type dataset \
+  --revision b08601e04326c79dfdd32d625aee71d232d685c3 \
+  wikitext-2-raw-v1/test-00000-of-00001.parquet)
+python3 prepare_wikitext.py "$test_file"
+
+run_comparison() {
+  docker run --rm --gpus all --shm-size=4g --user "$(id -u):$(id -g)" \
+    -e HOME=/tmp -e HF_HOME=/work/.hf-cache -e HF_HUB_OFFLINE=1 -e OMP_NUM_THREADS=4 \
+    -v "$PWD:/work" -w /work --entrypoint python3 nvcr.io/nvidia/vllm:26.11-py3 "$@"
+}
+model=/work/.hf-cache/hub/models--Qwen--Qwen3-0.6B/snapshots/c1899de289a04d12100db370d81485cdf75e47ca
+for method in int4 absmean exact; do
+  if [ -f "output/$method/model.safetensors" ]; then continue; fi
+  run_comparison quantize.py "$method" "output/$method" --source "$model" || exit 1
+done
+run_comparison evaluate.py "$model"
+run_comparison layer_probe.py "$model"
+```
+
+既存の出力ディレクトリは再利用するため、元のリビジョンが異なる場合は別の作業ディレクトリで実行する。
+通常の INT4 は最大絶対値の 1/7 をスケールとし、最近傍丸め（中間値は偶数側）で −7〜7 を使う。
+全方式で保存済みの GPTQ 形式からコードとスケールを読み戻す。
+重み誤差は保存スケールとコードの積を FP32 で求めて元の重みと比較する。
+推論ではその積を FP16 にして元モデルの対応する Linear に設定し、全モデルを Transformers の SDPA で実行する。
+全語彙で log_softmax と確率計算に FP32 を使い、トークンごとの結果を FP64 で累積する。
+
+`output/comparison.json` は全文の集計結果、`output/layers.json` は補足調査の結果。
+補足調査では全窓を8等分して各区間の中央付近の窓を選び、1ブロックだけを量子化した場合の PPL を測る。
+配列の添字は0始まりのブロック番号。全文の PPL とは分けて、同じ8窓の baseline と比較する。

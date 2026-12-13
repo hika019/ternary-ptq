@@ -17,7 +17,7 @@ class TestQuantization(unittest.TestCase):
         codes, scales = quantize(w, "absmean")
         self.assertEqual(codes[0, :4].tolist(), [0, 0, 1, -1])
         self.assertEqual(scales.tolist(), [[2], [1]])
-        for method in ("absmean", "exact"):
+        for method in ("int4", "absmean", "exact"):
             codes, scales = quantize(w, method)
             self.assertEqual(codes[0, 32:].count_nonzero(), 0)
             self.assertEqual(scales[1, 0], 1)
@@ -69,7 +69,7 @@ class TestQuantization(unittest.TestCase):
             weights["model.embed_tokens.weight"] = torch.randn(32, 64).bfloat16()
             weights["model.norm.weight"] = torch.ones(64)
             save_file(weights, root / "model.safetensors")
-            for method in ("absmean", "exact"):
+            for method in ("int4", "absmean", "exact"):
                 out = root / method
                 convert(root, out, method)
                 saved = load_file(out / "model.safetensors")
