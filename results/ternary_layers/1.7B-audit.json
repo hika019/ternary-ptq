@@ -1,0 +1,11 @@
+{
+  "size": "1.7B",
+  "selected": "abs_on_self_attn.o_proj",
+  "matrices": 196,
+  "codes": 1409286144,
+  "histogram": {
+    "-1": 384120351,
+    "0": 640885172,
+    "+1": 384280621
+  }
+}

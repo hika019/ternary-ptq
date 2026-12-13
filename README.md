@@ -103,3 +103,66 @@ run_comparison layer_probe.py "$model"
 `output/comparison.json` は全文の集計結果、`output/layers.json` は補足調査の結果。
 補足調査では全窓を8等分して各区間の中央付近の窓を選び、1ブロックだけを量子化した場合の PPL を測る。
 配列の添字は0始まりのブロック番号。全文の PPL とは分けて、同じ8窓の baseline と比較する。
+
+## 全層三値化の層別分析と規模別比較
+
+[実験方針](ternary_ptq_layer_analysis.md) と [測定結果](LAYER_REPORT.md) を参照。
+Qwen3-0.6B、1.7B、4B を順に評価する。以下はプロジェクト直下で、専用の空の `.hf-cache` と `output` を使って再現する手順。
+ホストには Python 3、PyArrow、Hugging Face CLI、Docker、NVIDIA Container Toolkit が必要。
+コンテナのタグとデータのリビジョンを固定する。各サイズのスナップショットは1つだけにする。
+別のリビジョンや実装で作った変換済み重みを混ぜないこと。
+
+```bash
+set -eu
+export HF_HOME="$PWD/.hf-cache"
+hf download Qwen/Qwen3-0.6B --revision c1899de289a04d12100db370d81485cdf75e47ca
+hf download Qwen/Qwen3-1.7B --revision 70d244cc86ccca08cf5af4e1e306ecf908b1ad5e
+hf download Qwen/Qwen3-4B --revision 1cfa9a7208912126459214e8b04321603b3df60c
+for split in validation test; do
+  file=$(hf download Salesforce/wikitext --repo-type dataset \
+    --revision b08601e04326c79dfdd32d625aee71d232d685c3 \
+    "wikitext-2-raw-v1/$split-00000-of-00001.parquet")
+  if [ "$split" = validation ]; then
+    python3 prepare_validation.py "$file"
+  else
+    python3 prepare_wikitext.py "$file"
+  fi
+done
+run_layer_experiment() {
+  docker run --rm --gpus all --shm-size=4g --user "$(id -u):$(id -g)" \
+    -e HOME=/tmp -e HF_HOME=/work/.hf-cache -e HF_HUB_OFFLINE=1 -e OMP_NUM_THREADS=4 \
+    -v "$PWD:/work" -w /work --entrypoint python3 nvcr.io/nvidia/vllm:26.11-py3 -u "$@"
+}
+run_layer_experiment -m unittest -q
+run_layer_experiment prepare_models.py 0.6B 1.7B 4B
+run_layer_experiment layer_analysis.py
+for size in 0.6B 1.7B 4B; do
+  run_layer_experiment select_ternary.py "$size"
+  run_layer_experiment verify_selection.py "$size"
+  run_layer_experiment final_eval.py "$size"
+done
+```
+
+`prepare_models.py` は既存の変換先を再利用する。0.6B の結果を `output/` 直下に、
+他の規模の結果を `output/1.7B/` と `output/4B/` に保存する。
+`selection.json` の `selected` が候補ディレクトリ名。混合方式の `recipe.json` は全対象行列の変換方法を示す。
+`audit.json` は保存後のコード検査、`final.json` はテスト全文の結果。
+0.6B の `replication.json` は既存の8窓での再測定、`diagnostics.json` は validation での層別診断を記録する。
+
+### 8B・14B の追加検証
+
+8B・14B は出力ヘッドが埋め込みと独立しているため、両方を保持する。0.6B の候補比較まで実行した後、同じシェルで次を実行する。大きなモデルは1つずつ評価する。全規模を保持する場合、ダウンロード済みモデル、変換用の中間ファイル、保存済み候補を合わせて100GBを超えるため、空き容量を事前に確認する。
+
+```bash
+hf download Qwen/Qwen3-8B --revision b968826d9c46dd6066d109eabc6255188de91218
+hf download Qwen/Qwen3-14B --revision 40c069824f4251a91eefaf281ebe4c544efd3e18
+for size in 8B 14B; do
+  run_layer_experiment prepare_large.py "$size"
+  run_layer_experiment large_eval.py "$size"
+done
+```
+
+`prepare_large.py` は各層の格納値を `output/<規模>/projections/` にまとめ、各方式のスケールとコードを読み戻して検証する。RMS補正は Exact と同じコードを使う。
+`large_eval.py` は validation で選んだモデルを独立した GPTQ 形式で保存し、再度読み込んで全対象コードを検査する。
+元モデルを評価した際に、正解を予測する位置の最終隠れ状態を FP16 で保持する。比較モデルごとに変更のない出力ヘッドを適用して元の予測分布を再構成し、全語彙の KL と Top-1 一致率を計算する。
+`progress.json` は集計途中の記録。完了時には `final.json` を出力する。

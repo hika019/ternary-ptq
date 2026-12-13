@@ -1,0 +1,59 @@
+{
+  "size": "14B",
+  "revision": "40c069824f4251a91eefaf281ebe4c544efd3e18",
+  "sha256": "696cca6b65a171b0a358a4be6732cdfdf2dd6164a32e20fd70e3c13fc4dfae83",
+  "selected": "rms_first",
+  "targets": 299077,
+  "windows": 292,
+  "metrics": {
+    "original": {
+      "ppl": 7.67410620942088,
+      "loss": 2.037851831893292,
+      "kl": 0.0,
+      "top1": 1.0,
+      "matches": 299077,
+      "ratio": 1.0
+    },
+    "int4": {
+      "ppl": 7.854066716690517,
+      "loss": 2.0610314507327407,
+      "kl": 0.07140939621341999,
+      "top1": 0.889403063425138,
+      "matches": 266000,
+      "ratio": 1.0234503540032733,
+      "matrices": 280,
+      "verified_code_limit": 7
+    },
+    "absmean": {
+      "ppl": 927878.2970818226,
+      "loss": 13.740655857782063,
+      "kl": 12.111569127186561,
+      "top1": 0.03280091748947595,
+      "matches": 9810,
+      "ratio": 120910.27564131722,
+      "matrices": 280,
+      "verified_code_limit": 1
+    },
+    "exact": {
+      "ppl": 1200.2550400787902,
+      "loss": 7.09028934659306,
+      "kl": 5.449747846396685,
+      "top1": 0.18152850269328635,
+      "matches": 54291,
+      "ratio": 156.40323541591516,
+      "matrices": 280,
+      "verified_code_limit": 1
+    },
+    "rms_first": {
+      "ppl": 700.6142557821083,
+      "loss": 6.551957458518271,
+      "kl": 4.8316426519265905,
+      "top1": 0.24507066742009584,
+      "matches": 73295,
+      "ratio": 91.29587689599876,
+      "matrices": 280,
+      "verified_code_limit": 1
+    }
+  },
+  "ppl_reduction": 0.4162788470889347
+}

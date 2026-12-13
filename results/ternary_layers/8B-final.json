@@ -1,0 +1,59 @@
+{
+  "size": "8B",
+  "revision": "b968826d9c46dd6066d109eabc6255188de91218",
+  "sha256": "696cca6b65a171b0a358a4be6732cdfdf2dd6164a32e20fd70e3c13fc4dfae83",
+  "selected": "abs_on_self_attn.o_proj",
+  "targets": 299077,
+  "windows": 292,
+  "metrics": {
+    "original": {
+      "ppl": 8.677519729595586,
+      "loss": 2.1607357424009557,
+      "kl": 0.0,
+      "top1": 1.0,
+      "matches": 299077,
+      "ratio": 1.0
+    },
+    "int4": {
+      "ppl": 8.88292516698593,
+      "loss": 2.184130913456901,
+      "kl": 0.07786210278772607,
+      "top1": 0.8848590831123757,
+      "matches": 264641,
+      "ratio": 1.023670984773424,
+      "matrices": 252,
+      "verified_code_limit": 7
+    },
+    "absmean": {
+      "ppl": 1330407.1881016954,
+      "loss": 14.100995609809049,
+      "kl": 12.476603726913138,
+      "top1": 0.0,
+      "matches": 0,
+      "ratio": 153316.52702144865,
+      "matrices": 252,
+      "verified_code_limit": 1
+    },
+    "exact": {
+      "ppl": 28538.135842719505,
+      "loss": 10.25899657154365,
+      "kl": 8.479359822583701,
+      "top1": 0.036649424730086234,
+      "matches": 10961,
+      "ratio": 3288.7434119437626,
+      "matrices": 252,
+      "verified_code_limit": 1
+    },
+    "abs_on_self_attn.o_proj": {
+      "ppl": 8286.974078452695,
+      "loss": 9.02244017286692,
+      "kl": 7.221262112437957,
+      "top1": 0.106022863677247,
+      "matches": 31709,
+      "ratio": 954.9934009586985,
+      "matrices": 252,
+      "verified_code_limit": 1
+    }
+  },
+  "ppl_reduction": 0.7096175403984272
+}
