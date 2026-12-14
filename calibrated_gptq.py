@@ -56,14 +56,15 @@ def ternary_gptq(weight, factor):
     return codes, scales
 
 
-def collect(layer, batches, kwargs, groups):
+def collect(layer, batches, kwargs, groups, preprocess=None):
     """Only one hook is needed per set of projections sharing an input."""
     moments = {}
     handles = []
 
     def hook(name):
         def accumulate(module, args):
-            x = args[0].flatten(0, 1).float()
+            x = args[0] if preprocess is None else preprocess(args[0])
+            x = x.flatten(0, 1).float()
             if name in moments:
                 moments[name].addmm_(x.T, x)
             else:
@@ -153,7 +154,11 @@ def convert(mode):
             tensors.update({f"model.layers.{i}.{k}": v for k, v in data.items()})
             print(mode, "completed", i + 1, flush=True)
 
-    with TemporaryDirectory(dir=ROOT) as tmp, source_tensors(src) as weights:
+    save_checkpoint(target, mode, tensors, src)
+
+
+def save_checkpoint(target, mode, tensors, src):
+    with TemporaryDirectory(dir=target.parent) as tmp, source_tensors(src) as weights:
         stage = Path(tmp)
         if mode == "D":
             # An overlay on the pinned original. No vLLM config for rotated weights.

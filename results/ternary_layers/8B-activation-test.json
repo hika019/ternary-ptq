@@ -1,0 +1,305 @@
+{
+  "revision": "b968826d9c46dd6066d109eabc6255188de91218",
+  "split": "test",
+  "targets": 299077,
+  "sha256": "696cca6b65a171b0a358a4be6732cdfdf2dd6164a32e20fd70e3c13fc4dfae83",
+  "windows": 292,
+  "openbonsai": "13dd7f32850921960de89a2268c9ac37717b81b3",
+  "sample_sha256": "da50c4811517279a48353aa6f9cc365b47e47ac39f0736d40d8a6f6f106e2cad",
+  "fp32_max_abs": 9.5367431640625e-07,
+  "python": "3.12.3",
+  "torch": "2.15.0a0+fd23299d96.nv26.11",
+  "cuda": "13.5",
+  "gpu": "NVIDIA GB10",
+  "transformers": "5.20.2",
+  "metrics": {
+    "fixed/original/fp16": {
+      "ppl": 8.677519729595586,
+      "loss": 2.1607357424009557,
+      "kl": 0.0,
+      "top1": 1.0,
+      "matches": 299077,
+      "ratio": 1.0
+    },
+    "fixed/C/fp16": {
+      "ppl": 22.657409839675513,
+      "loss": 3.120486943668244,
+      "kl": 1.2348227898169921,
+      "top1": 0.5846588002420782,
+      "matches": 174858,
+      "ratio": 2.611046767476662
+    },
+    "fixed/D/fp16": {
+      "ppl": 14.945235929673725,
+      "loss": 2.7043925821401493,
+      "kl": 0.7926369989619614,
+      "top1": 0.6658352196925875,
+      "matches": 199136,
+      "ratio": 1.7222935119008072
+    },
+    "fixed/bonsai/fp16": {
+      "ppl": 15.750277302208922,
+      "loss": 2.756857971606105,
+      "kl": 0.8585542186354955,
+      "top1": 0.6534671673181154,
+      "matches": 195437,
+      "ratio": 1.815066723327745
+    },
+    "fixed/original/token": {
+      "ppl": 8.594792886579505,
+      "loss": 2.151156541578741,
+      "kl": 0.04643697340723899,
+      "top1": 0.9068968860861919,
+      "matches": 271232,
+      "ratio": 0.9904665335724986
+    },
+    "fixed/original/group128": {
+      "ppl": 8.671263652841601,
+      "loss": 2.160014530211346,
+      "kl": 0.00218458721537156,
+      "top1": 0.9808076181050365,
+      "matches": 293337,
+      "ratio": 0.9992790478213898
+    },
+    "fixed/C/token": {
+      "ppl": 23.296407764142216,
+      "loss": 3.148299175472963,
+      "kl": 1.294804833980735,
+      "top1": 0.5768347281803683,
+      "matches": 172518,
+      "ratio": 2.6846850816930314
+    },
+    "fixed/C/group128": {
+      "ppl": 22.45785127800864,
+      "loss": 3.1116402759006454,
+      "kl": 1.2260863211019528,
+      "top1": 0.5857755695021684,
+      "matches": 175192,
+      "ratio": 2.588049578431242
+    },
+    "fixed/D/token": {
+      "ppl": 14.958557991368348,
+      "loss": 2.7052835769491113,
+      "kl": 0.7935916304600111,
+      "top1": 0.6655209193619035,
+      "matches": 199042,
+      "ratio": 1.7238287503225866
+    },
+    "fixed/D/group128": {
+      "ppl": 14.950261222596774,
+      "loss": 2.704728772767439,
+      "kl": 0.7932235437432356,
+      "top1": 0.6655811045316089,
+      "matches": 199060,
+      "ratio": 1.722872628178228
+    },
+    "fixed/bonsai/token": {
+      "ppl": 15.768938294309875,
+      "loss": 2.7580420743147647,
+      "kl": 0.8607194995961334,
+      "top1": 0.6528251921745905,
+      "matches": 195245,
+      "ratio": 1.817217221705445
+    },
+    "fixed/bonsai/group128": {
+      "ppl": 15.788891336440164,
+      "loss": 2.7593066127841457,
+      "kl": 0.8615447766251944,
+      "top1": 0.6528251921745905,
+      "matches": 195245,
+      "ratio": 1.8195166163195808
+    },
+    "aware/C/token": {
+      "ppl": 22.571226479202387,
+      "loss": 3.1166759304785123,
+      "kl": 1.2502329036326492,
+      "top1": 0.5854846745152587,
+      "matches": 175105,
+      "ratio": 2.6011149709312518
+    },
+    "aware/C/group128": {
+      "ppl": 21.932976505533514,
+      "loss": 3.087991280786152,
+      "kl": 1.2102038375906712,
+      "top1": 0.5915667202760493,
+      "matches": 176924,
+      "ratio": 2.527562850791201
+    },
+    "aware/D/token": {
+      "ppl": 14.735729587940261,
+      "loss": 2.6902751289062152,
+      "kl": 0.7751474709653405,
+      "top1": 0.6689146942091836,
+      "matches": 200057,
+      "ratio": 1.6981499376696914
+    },
+    "aware/D/group128": {
+      "ppl": 14.757361412602904,
+      "loss": 2.6917420371079515,
+      "kl": 0.7867678072852871,
+      "top1": 0.6684566181953142,
+      "matches": 199920,
+      "ratio": 1.7006427956909604
+    },
+    "aware/bonsai/token": {
+      "ppl": 15.824269648055465,
+      "loss": 2.7615448151835684,
+      "kl": 0.8500217260149749,
+      "top1": 0.6547043069176165,
+      "matches": 195807,
+      "ratio": 1.8235936236578227
+    },
+    "aware/bonsai/group128": {
+      "ppl": 15.774782158335448,
+      "loss": 2.75841259903465,
+      "kl": 0.8456932936976399,
+      "top1": 0.6562289978834882,
+      "matches": 196263,
+      "ratio": 1.8178906703644715
+    }
+  },
+  "audit": {
+    "fixed/C/fp16": {
+      "matrices": 252,
+      "unchanged": 147,
+      "group": 32,
+      "code_limit": 1
+    },
+    "fixed/D/fp16": {
+      "matrices": 252,
+      "unchanged": 147,
+      "group": 32,
+      "code_limit": 1,
+      "overlay_only": true,
+      "block": 4096,
+      "seed": "width",
+      "basis": "signed Hadamard"
+    },
+    "fixed/bonsai/fp16": {
+      "matrices": 252,
+      "group": 128,
+      "block": 4096,
+      "code_limit": 1,
+      "overlay_only": true,
+      "unchanged": 147
+    },
+    "fixed/C/token": {
+      "matrices": 252,
+      "unchanged": 147,
+      "group": 32,
+      "code_limit": 1
+    },
+    "fixed/C/group128": {
+      "matrices": 252,
+      "unchanged": 147,
+      "group": 32,
+      "code_limit": 1
+    },
+    "fixed/D/token": {
+      "matrices": 252,
+      "unchanged": 147,
+      "group": 32,
+      "code_limit": 1,
+      "overlay_only": true,
+      "block": 4096,
+      "seed": "width",
+      "basis": "signed Hadamard"
+    },
+    "fixed/D/group128": {
+      "matrices": 252,
+      "unchanged": 147,
+      "group": 32,
+      "code_limit": 1,
+      "overlay_only": true,
+      "block": 4096,
+      "seed": "width",
+      "basis": "signed Hadamard"
+    },
+    "fixed/bonsai/token": {
+      "matrices": 252,
+      "group": 128,
+      "block": 4096,
+      "code_limit": 1,
+      "overlay_only": true,
+      "unchanged": 147
+    },
+    "fixed/bonsai/group128": {
+      "matrices": 252,
+      "group": 128,
+      "block": 4096,
+      "code_limit": 1,
+      "overlay_only": true,
+      "unchanged": 147
+    },
+    "aware/C/token": {
+      "matrices": 252,
+      "unchanged": 147,
+      "group": 32,
+      "code_limit": 1
+    },
+    "aware/C/group128": {
+      "matrices": 252,
+      "unchanged": 147,
+      "group": 32,
+      "code_limit": 1
+    },
+    "aware/D/token": {
+      "matrices": 252,
+      "unchanged": 147,
+      "group": 32,
+      "code_limit": 1,
+      "overlay_only": true,
+      "block": 4096,
+      "seed": "width",
+      "basis": "signed Hadamard"
+    },
+    "aware/D/group128": {
+      "matrices": 252,
+      "unchanged": 147,
+      "group": 32,
+      "code_limit": 1,
+      "overlay_only": true,
+      "block": 4096,
+      "seed": "width",
+      "basis": "signed Hadamard"
+    },
+    "aware/bonsai/token": {
+      "matrices": 252,
+      "group": 128,
+      "block": 4096,
+      "code_limit": 1,
+      "overlay_only": true,
+      "unchanged": 147
+    },
+    "aware/bonsai/group128": {
+      "matrices": 252,
+      "group": 128,
+      "block": 4096,
+      "code_limit": 1,
+      "overlay_only": true,
+      "unchanged": 147
+    }
+  },
+  "fp16_delta": {
+    "original": {
+      "ppl": 0.0,
+      "kl": 0.0,
+      "top1": 0.0
+    },
+    "C": {
+      "ppl": 0.0,
+      "kl": 0.0,
+      "top1": 0.0
+    },
+    "D": {
+      "ppl": 0.0054145977903843345,
+      "kl": 0.0002826853343865787,
+      "top1": 1.3374482156769396e-05
+    },
+    "bonsai": {
+      "ppl": -0.0019910712453921064,
+      "kl": -0.00024346326170221477,
+      "top1": 0.00010030861617571496
+    }
+  }
+}

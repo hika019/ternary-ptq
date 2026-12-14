@@ -17,9 +17,9 @@ from quantize import PROJECTIONS, source_tensors
 NAMES = {f"model.layers.{i}.{p}" for i in range(36) for p in PROJECTIONS}
 
 
-def load_gptq(model, mode):
+def load_gptq(model, mode, *, root=ROOT, input_rotation=False):
     rotated = mode == "D"
-    path = ROOT / mode / ("rotated.safetensors" if rotated else "model.safetensors")
+    path = root / mode / ("rotated.safetensors" if rotated else "model.safetensors")
     with safe_open(path, framework="pt") as f, source_tensors(source()) as src:
         kept = set(src) - {n + ".weight" for n in NAMES}
         expected = kept
@@ -56,7 +56,7 @@ def load_gptq(model, mode):
                 if t.shape != shape or t.dtype != dtype:
                     raise ValueError(f"bad tensor {n}.{field}")
             deq = restore(f, n, limit=1)
-            if rotated:
+            if rotated and not input_rotation:
                 deq = deq.to(weight.device) @ matrices[width].T
             weight.copy_(deq)
     if rotated:
@@ -65,14 +65,15 @@ def load_gptq(model, mode):
     return dict(matrices=len(NAMES), unchanged=len(kept), group=32, code_limit=1)
 
 
-def load_bonsai(model):
+def load_bonsai(model, *, root=ROOT, input_rotation=False):
     from openbonsai.core.hadamard import seeded_signs
     from openbonsai.formats.state import load_state
     from openbonsai.core.ternary import dense_weight
+    from openbonsai.core.gptq import dequantize
 
     seen = set()
     for i in range(36):
-        state = load_state(ROOT / "bonsai" / f"{i:04d}.safetensors").validate()
+        state = load_state(root / "bonsai" / f"{i:04d}.safetensors").validate()
         if (state.group, state.block) != (128, 4096):
             raise ValueError("unexpected rotation geometry")
         for key, t, signs, block in state.records():
@@ -81,10 +82,14 @@ def load_bonsai(model):
                 raise ValueError(name)
             seen.add(name)
             w = model.get_submodule(name).weight
-            if (w.shape != t.shape or not torch.equal(seeded_signs(w.size(1), w.size(1)), signs)
+            if (t.scales.dtype != torch.float16 or w.shape != t.shape
+                    or not torch.equal(seeded_signs(w.size(1), w.size(1)), signs)
                     or not ((t.codes >= -1) & (t.codes <= 1)).all()
                     or not (t.scales.isfinite() & (t.scales > 0)).all()):
                 raise ValueError(f"invalid OpenBonsai state {name}")
+            if input_rotation:
+                w.copy_(dequantize(t.codes.to(w.device), t.scales.to(w.device)))
+                continue
             w.copy_(dense_weight(t.codes, t.scales, signs, block, device=w.device, dtype=w.dtype))
     if seen != NAMES:
         raise ValueError("incomplete OpenBonsai overlay")
