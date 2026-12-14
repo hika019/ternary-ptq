@@ -1,4 +1,4 @@
-"""Asymmetric output targets and one-pass ternary refinement for D."""
+"""Asymmetric output targets and iterative ternary refinement for D."""
 from contextlib import ExitStack
 from time import monotonic
 
@@ -11,10 +11,11 @@ from layer_analysis import original
 from quantize import pack
 
 
-def compensate(weight, h, cross):
+def compensate(weight, h, cross, alpha=1.0):
     system = h.clone()
     system.diagonal().add_(0.01 * h.diagonal().mean().clamp_min(1e-20))
-    return weight + torch.cholesky_solve(cross, torch.linalg.cholesky(system)).T
+    correction = torch.cholesky_solve(cross, torch.linalg.cholesky(system)).T
+    return weight + alpha * correction
 
 
 def dense(codes, scales):
@@ -70,21 +71,48 @@ def sweep(codes, scales, h, target, search):
             residual[:, end:].addmm_(diff * keep[:, None], h[block, end:], alpha=-1)
 
 
-def refine(weight, h, cross, codes, scales, method):
+def check_update(prior_codes, prior_scales, codes, scales, h, target, label, events):
+    """Reject an offending output row as a unit, including its FP16 scales."""
+    old = dense(prior_codes, prior_scales)
+    new = dense(codes, scales)
+    delta = ((new-old) * ((new+old) @ h - 2*target)).sum(1)
+    if not delta.isfinite().all():
+        raise FloatingPointError(f"nonfinite output error: {label}")
+    # Keep the original diagnostic threshold so already verified passes do
+    # not change. On failure discard every positive row in that update.
+    if delta.max() > 1e-5:
+        bad = delta > 0
+        event = dict(update=label, max_delta=delta.max().item(), rows=bad.sum().item())
+        print("rejected row updates", event, flush=True)
+        if events is not None:
+            events.append(event)
+        codes[bad] = prior_codes[bad]
+        scales[:, bad] = prior_scales[:, bad]
+        restored = dense(codes, scales)
+        delta = ((restored-old) * ((restored+old) @ h - 2*target)).sum(1)
+        if not delta.isfinite().all() or delta.max() > 1e-5:
+            raise ValueError(f"output error after rollback: {label}")
+    return delta.mean().item()
+
+
+def refine(weight, h, cross, codes, scales, method, *, passes=1, history=None,
+           name="matrix", events=None):
     # Omit the constant mean squared target norm. Differences are exact MSE
     # differences up to floating point arithmetic, with no damping penalty.
     target = weight @ h
     if cross is not None:
         target.add_(cross.T)
-    before = dense(codes, scales)
+    initial = codes.clone(), scales.clone()
     sweep(codes, scales, h, target, False)
     if method == "joint":
-        sweep(codes, scales, h, target, True)
-    after = dense(codes, scales)
-    change = ((after-before) * ((after+before) @ h - 2*target)).sum(1)
-    if not torch.isfinite(change).all() or change.max() > 1e-5:
-        raise ValueError("refinement increased output error")
-    return change.mean().item()
+        for index in range(passes):
+            if history is not None:
+                prior = codes.clone(), scales.clone()
+            sweep(codes, scales, h, target, True)
+            if history is not None:
+                history.append(check_update(*prior, codes, scales, h, target,
+                                            f"{name} pass {index+1}", events))
+    return check_update(*initial, codes, scales, h, target, f"{name} overall", events)
 
 
 def reference_outputs(layer, batches, kwargs):
@@ -99,13 +127,15 @@ def reference_outputs(layer, batches, kwargs):
     return targets, outputs
 
 
-def statistics(layer, batches, kwargs, group, rotation, weights, targets):
+def statistics(layer, batches, kwargs, group, rotation, weights, targets, *, observed=None):
     cross = {}
     index = 0
 
     def observe(x):
         nonlocal index
         xq = transform(x, "token", rotation)
+        if observed is not None:
+            observed.append(xq)
         if targets is not None:
             z = xq.flatten(0, 1).float()
             for key in group:
@@ -129,8 +159,21 @@ def statistics(layer, batches, kwargs, group, rotation, weights, targets):
     return moments[group[0]], cross
 
 
+def output_mse(xs, ys, weights):
+    totals = torch.zeros(3, dtype=torch.float64, device=xs[0].device)
+    count = 0
+    for x, y in zip(xs, ys, strict=True):
+        z = x.flatten(0, 1).float()
+        goal = y.flatten(0, 1).float()
+        for i, w in enumerate(weights):
+            totals[i] += (z @ w.float().T - goal).square().sum(dtype=torch.float64)
+        count += goal.numel()
+    return dict(zip(("before", "corrected", "ternary"), (totals/count).tolist(), strict=True))
+
+
 @torch.inference_mode()
-def convert_candidate(target, ids, asymmetric, method):
+def convert_candidate(target, ids, asymmetric, method, *, alpha=1.0, passes=1,
+                      weighted=False, local=False, heldout=None, diagnostics=None):
     from openbonsai.adapters import load_adapter
     from openbonsai.stages.quantize import capture_layer0_inputs, capture_layer_kwargs
 
@@ -138,6 +181,12 @@ def convert_candidate(target, ids, asymmetric, method):
     model = original(src)
     adapter = load_adapter(str(src), local_files_only=True)
     batches = capture_layer0_inputs(model, adapter, ids, 4, model.device)
+    if local and not asymmetric:
+        raise ValueError("block-local targets require compensation")
+    if heldout is not None:
+        if not local or diagnostics is None:
+            raise ValueError("held-out probes require block-local targets and diagnostics")
+        probe = capture_layer0_inputs(model, adapter, heldout, 4, model.device)
     reference = batches
     kwargs = capture_layer_kwargs(model, adapter, ids[:4], model.device)
     signs, matrices = rotations(model.device)
@@ -148,27 +197,54 @@ def convert_candidate(target, ids, asymmetric, method):
         started = monotonic()
         targets = None
         if asymmetric:
-            targets, reference = reference_outputs(layer, reference, kwargs[i])
+            targets, reference = reference_outputs(layer, batches if local else reference, kwargs[i])
+        probing = heldout is not None and i in (0, 18, 35)
+        if probing:
+            extra, _ = reference_outputs(layer, probe, kwargs[i])
         with ExitStack() as stack:
             for group in GROUPS:
                 weights = {}
                 for key in group:
                     w = layer.get_submodule(key).weight
                     weights[key] = w.float() @ matrices[w.size(1)]
-                h, cross = statistics(layer, batches, kwargs[i], group, rotation, weights, targets)
+                inspect = probing and group[0] in ("self_attn.o_proj", "mlp.down_proj")
+                observed = [] if inspect else None
+                if inspect:
+                    goal = targets[group[0]]
+                    unseen = []
+                    def capture(mod, args):
+                        unseen.append(transform(args[0], "token", rotation))
+                    with layer.get_submodule(group[0]).register_forward_pre_hook(capture):
+                        collect(layer, probe, kwargs[i], [])
+                h, cross = statistics(layer, batches, kwargs[i], group, rotation, weights, targets,
+                                      observed=observed)
                 factor = inverse_factor(h)
                 for key in group:
                     name = f"model.layers.{i}.{key}"
                     w = weights[key]
-                    adjusted = compensate(w, h, cross[key]) if asymmetric else w
-                    codes, scales = ternary_gptq(adjusted, factor)
+                    adjusted = compensate(w, h, cross[key], alpha) if asymmetric else w
+                    codes, scales = ternary_gptq(adjusted, factor,
+                                                 importance=h.diagonal() if weighted else None)
                     if method:
-                        changes[name] = refine(w, h, cross.get(key), codes, scales, method)
+                        history = events = None
+                        if diagnostics is not None:
+                            history = diagnostics.setdefault("passes", {}).setdefault(name, [])
+                            events = diagnostics.setdefault("rejected_updates", [])
+                        changes[name] = refine(w, h, cross.get(key), codes, scales, method,
+                                               passes=passes, history=history, name=name, events=events)
+                    if inspect:
+                        versions = (w, adjusted, dense(codes, scales))
+                        diagnostics.setdefault("probes", {})[name] = dict(
+                            train=output_mse(observed, goal, versions),
+                            heldout=output_mse(unseen, extra[key], versions))
+                        del goal, unseen, versions
                     module = layer.get_submodule(key)
                     module.weight.copy_(dense(codes, scales))
                     stack.enter_context(install(module, "token", rotation))
                     for field, data in pack(codes.cpu(), scales.cpu()).items():
                         tensors[f"{name}.{field}"] = data
+            if heldout is not None:
+                probe, _ = collect(layer, probe, kwargs[i], [])
             batches, _ = collect(layer, batches, kwargs[i], [])
         print(target, i+1, "/ 36", round(monotonic()-started, 2), "s", flush=True)
     save_checkpoint(target, "D", tensors, src)

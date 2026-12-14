@@ -24,10 +24,26 @@ def inverse_factor(moment):
     return torch.linalg.cholesky(torch.cholesky_inverse(torch.linalg.cholesky(h)), upper=True)
 
 
-def ternary_gptq(weight, factor):
+def weighted_scale(block, importance):
+    # A positive column weight changes the fitted mean but not the cutoff s/2.
+    # Therefore the active set is a prefix ordered by descending magnitude.
+    values, indices = block.abs().sort(dim=1, descending=True)
+    weights = torch.where(importance.any(), importance, torch.ones_like(importance))
+    ordered = weights[indices]
+    mass = ordered.cumsum(1)
+    sums = (ordered * values).cumsum(1)
+    safe = torch.where(mass > 0, mass, torch.ones_like(mass))
+    best = (sums.square() / safe).argmax(1, keepdim=True)
+    return (sums.gather(1, best) / safe.gather(1, best)).flatten()
+
+
+def ternary_gptq(weight, factor, *, importance=None):
     rows, width = weight.shape
     if width % 32 or factor.shape != (width, width) or not torch.isfinite(weight).all():
         raise ValueError("invalid GPTQ input")
+    if importance is not None and (importance.shape != (width,) or not importance.isfinite().all()
+                                   or (importance < 0).any()):
+        raise ValueError("invalid input importance")
     work = weight.float().clone()
     codes = torch.empty_like(weight, dtype=torch.int8)
     scales = torch.empty(width // 32, rows, dtype=torch.float16, device=work.device)
@@ -36,9 +52,12 @@ def ternary_gptq(weight, factor):
         end = start + 32
         block = work[:, start:end].contiguous()
         # Exact least-squares scale on the block after all earlier corrections.
-        sums = block.abs().sort(dim=1, descending=True).values.cumsum(1)
-        best = (sums.square() / sizes).argmax(1, keepdim=True)
-        scale = (sums.gather(1, best) / (best + 1)).flatten()
+        if importance is None:
+            sums = block.abs().sort(dim=1, descending=True).values.cumsum(1)
+            best = (sums.square() / sizes).argmax(1, keepdim=True)
+            scale = (sums.gather(1, best) / (best + 1)).flatten()
+        else:
+            scale = weighted_scale(block, importance[start:end])
         scales[start // 32] = torch.where(scale == 0, 1, scale)
         scale = scales[start // 32].float()
         errors = torch.empty_like(block)
