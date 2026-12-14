@@ -133,7 +133,7 @@ def choose(size, model, source):
     print(size, "selected", best, flush=True)
 
 
-def measure(model, tokens, cache, reference):
+def measure(model, tokens, cache, reference, *, window_losses=None):
     spans = list(windows(len(tokens)))
     total = torch.zeros(3, device=tokens.device, dtype=torch.float64)
     n = 0
@@ -147,7 +147,10 @@ def measure(model, tokens, cache, reference):
         else:
             # The LM head is unchanged in every variant.
             ref = torch.log_softmax(model.lm_head(cache[first-1:end-1]), dim=-1, dtype=torch.float32)
-        total += scores(lp, tokens[first:end], ref, ref.exp(), ref.argmax(1))
+        values = scores(lp, tokens[first:end], ref, ref.exp(), ref.argmax(1))
+        total += values
+        if window_losses is not None:
+            window_losses.append(values[0].item() / (end-first))
         n += end-first
         if j == 1 or j % 40 == 0 or j == len(spans):
             if not total.isfinite().all().item():

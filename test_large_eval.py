@@ -27,7 +27,11 @@ class LargeTests(unittest.TestCase):
         ids = torch.randint(32, (3210,), generator=rng)
         cache = torch.empty(3209, 16, dtype=torch.float16)
         for i, expected in enumerate(evaluate(models, ids)):
-            actual = large_eval.measure(models[i], ids, cache, i == 0)
+            losses = []
+            actual = large_eval.measure(models[i], ids, cache, i == 0, window_losses=losses)
+            counts = [end-first for _, first, end in large_eval.windows(len(ids))]
+            weighted = sum(n*v for n, v in zip(counts, losses, strict=True))
+            self.assertAlmostEqual(weighted / (len(ids)-1), actual["loss"], places=10)
             for k in ("ppl", "kl", "top1", "matches"):
                 self.assertAlmostEqual(actual[k], expected[k], places=6)
 
