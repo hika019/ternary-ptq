@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 import torch
 from safetensors.torch import save_file
 
+from ternary_geometry import Geometry
 from calibration_data import ROOT, calibration, source
 from layer_analysis import original, save
 from quantize import FILES, PROJECTIONS, pack, quantize, source_tensors
@@ -16,12 +17,26 @@ GROUPS = (PROJECTIONS[:3], PROJECTIONS[3:4], PROJECTIONS[4:6], PROJECTIONS[6:])
 
 
 def inverse_factor(moment):
-    h = moment.float().clone()
+    return factors(moment.float())[1]
+
+
+def factors(moment):
+    h = moment.clone()
     if not torch.isfinite(h).all() or (h.diagonal() < 0).any():
         raise ValueError("invalid second moment")
     # A fully silent input has no information for compensation.
-    h.diagonal().add_(0.01 * h.diagonal().mean().clamp_min(1e-20))
-    return torch.linalg.cholesky(torch.cholesky_inverse(torch.linalg.cholesky(h)), upper=True)
+    damping = 0.01 * h.diagonal().mean().clamp_min(1e-20)
+    h.diagonal().add_(damping)
+    stage = "damped moment"
+    try:
+        lower = torch.linalg.cholesky(h)
+        stage = "inverse"
+        h = torch.cholesky_inverse(lower)
+        upper = torch.linalg.cholesky(h, upper=True)
+    except torch.linalg.LinAlgError as exc:
+        exc.details = dict(stage=stage, damping=damping.item(), finite=h.isfinite().all().item())
+        raise
+    return lower, upper
 
 
 def weighted_scale(block, importance):
@@ -37,19 +52,19 @@ def weighted_scale(block, importance):
     return (sums.gather(1, best) / safe.gather(1, best)).flatten()
 
 
-def ternary_gptq(weight, factor, *, importance=None):
+def ternary_gptq(weight, factor, group=32, *, importance=None):
     rows, width = weight.shape
-    if width % 32 or factor.shape != (width, width) or not torch.isfinite(weight).all():
+    if group <= 0 or width % group or factor.shape != (width, width) or not torch.isfinite(weight).all():
         raise ValueError("invalid GPTQ input")
     if importance is not None and (importance.shape != (width,) or not importance.isfinite().all()
                                    or (importance < 0).any()):
         raise ValueError("invalid input importance")
     work = weight.float().clone()
     codes = torch.empty_like(weight, dtype=torch.int8)
-    scales = torch.empty(width // 32, rows, dtype=torch.float16, device=work.device)
-    sizes = torch.arange(1, 33, device=work.device)
-    for start in range(0, width, 32):
-        end = start + 32
+    scales = torch.empty(width // group, rows, dtype=torch.float16, device=work.device)
+    sizes = torch.arange(1, group + 1, device=work.device)
+    for start in range(0, width, group):
+        end = start + group
         block = work[:, start:end].contiguous()
         # Exact least-squares scale on the block after all earlier corrections.
         if importance is None:
@@ -58,10 +73,10 @@ def ternary_gptq(weight, factor, *, importance=None):
             scale = (sums.gather(1, best) / (best + 1)).flatten()
         else:
             scale = weighted_scale(block, importance[start:end])
-        scales[start // 32] = torch.where(scale == 0, 1, scale)
-        scale = scales[start // 32].float()
+        scales[start // group] = torch.where(scale == 0, 1, scale)
+        scale = scales[start // group].float()
         errors = torch.empty_like(block)
-        for j in range(32):
+        for j in range(group):
             i = start + j
             col = block[:, j]
             code = col.sign() * (col.abs() > scale / 2)
@@ -75,7 +90,7 @@ def ternary_gptq(weight, factor, *, importance=None):
     return codes, scales
 
 
-def collect(layer, batches, kwargs, groups, preprocess=None):
+def collect(layer, batches, kwargs, groups, preprocess=None, *, dtype=torch.float32):
     """Only one hook is needed per set of projections sharing an input."""
     moments = {}
     handles = []
@@ -83,7 +98,7 @@ def collect(layer, batches, kwargs, groups, preprocess=None):
     def hook(name):
         def accumulate(module, args):
             x = args[0] if preprocess is None else preprocess(args[0])
-            x = x.flatten(0, 1).float()
+            x = x.flatten(0, 1).to(dtype)
             if name in moments:
                 moments[name].addmm_(x.T, x)
             else:
@@ -105,11 +120,11 @@ def collect(layer, batches, kwargs, groups, preprocess=None):
     return outputs, {k: v.div_(count) for k, v in moments.items()}
 
 
-def rotations(device):
+def rotations(device, geometry=Geometry()):
     from openbonsai.core.hadamard import rotation_matrix, seeded_signs
 
     signs = {w: seeded_signs(w, w) for w in (4096, 12288)}
-    return signs, {w: rotation_matrix(s, 4096, device) for w, s in signs.items()}
+    return signs, {w: rotation_matrix(s, geometry.block, device) for w, s in signs.items()}
 
 
 def process_layer(layer, batches, kwargs, mode, matrices=None):
@@ -176,13 +191,13 @@ def convert(mode):
     save_checkpoint(target, mode, tensors, src)
 
 
-def save_checkpoint(target, mode, tensors, src):
+def save_checkpoint(target, mode, tensors, src, geometry=Geometry()):
     with TemporaryDirectory(dir=target.parent) as tmp, source_tensors(src) as weights:
         stage = Path(tmp)
         if mode == "D":
             # An overlay on the pinned original. No vLLM config for rotated weights.
             save_file(tensors, stage / "rotated.safetensors",
-                      metadata={"revision": src.name, "block": "4096", "group": "32"})
+                      metadata=geometry.metadata(src.name))
             stage.rename(target)
             return
         for name in FILES:

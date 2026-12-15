@@ -5,10 +5,11 @@ from time import monotonic
 import torch
 
 from activation import basis, install, transform
-from calibrated_gptq import GROUPS, collect, inverse_factor, rotations, save_checkpoint, ternary_gptq
+from calibrated_gptq import GROUPS, collect, factors, rotations, save_checkpoint, ternary_gptq
 from calibration_data import source
 from layer_analysis import original
 from quantize import pack
+from ternary_geometry import Geometry
 
 
 def compensate(weight, h, cross, alpha=1.0):
@@ -19,7 +20,7 @@ def compensate(weight, h, cross, alpha=1.0):
 
 
 def dense(codes, scales):
-    return codes.float() * scales.T.float().repeat_interleave(32, dim=1)
+    return codes.float() * scales.T.float().repeat_interleave(codes.size(1) // scales.size(0), dim=1)
 
 
 def optimal(a, b, fallback):
@@ -33,20 +34,21 @@ def sweep(codes, scales, h, target, search):
     q = dense(codes, scales)
     residual = target - q @ h
     choices = q.new_tensor([-1, 0, 1])
-    for start in range(0, q.size(1), 32):
-        end = start + 32
+    group = q.size(1) // scales.size(0)
+    for start in range(0, q.size(1), group):
+        end = start + group
         block = slice(start, end)
         g = h[block, block].contiguous()
         old = q[:, block]
         p = residual[:, block] + old @ g
         c = codes[:, block].float()
-        s = scales[start // 32].float()
+        s = scales[start // group].float()
         a = ((c @ g) * c).sum(1)
         b = (p * c).sum(1)
         best = optimal(a, b, s)
         s = torch.where((best - s) * ((best + s) * a - 2*b) < 0, best, s)
         if search:
-            for j in range(32):
+            for j in range(group):
                 delta = choices - c[:, j:j+1]
                 # Recompute local products to avoid accumulating roundoff over the sweep.
                 cg = c @ g
@@ -66,7 +68,7 @@ def sweep(codes, scales, h, target, search):
         diff = new - old
         keep = (diff * ((new + old) @ g - 2*p)).sum(1) < 0
         codes[:, block] = torch.where(keep[:, None], c, codes[:, block]).to(torch.int8)
-        scales[start // 32] = torch.where(keep, s, scales[start // 32])
+        scales[start // group] = torch.where(keep, s, scales[start // group])
         if end < q.size(1):
             residual[:, end:].addmm_(diff * keep[:, None], h[block, end:], alpha=-1)
 
@@ -171,9 +173,30 @@ def output_mse(xs, ys, weights):
     return dict(zip(("before", "corrected", "ternary"), (totals/count).tolist(), strict=True))
 
 
+def robust_factors(h, recompute, events, geometry, label):
+    for attempt in ("fp32", "fp64", "fp64_recomputed"):
+        if attempt == "fp64":
+            h = h.double()
+        if attempt == "fp64_recomputed":
+            h = recompute()
+        try:
+            lower, upper = factors(h)
+            return h.float(), lower, upper.float()
+        except (torch.linalg.LinAlgError, ValueError) as exc:
+            details = getattr(exc, "details", dict(stage="moment", damping=None,
+                                                   finite=h.isfinite().all().item()))
+            event = dict(matrix=label, group=geometry.group, block=geometry.block,
+                         attempt=attempt, error=str(exc), **details)
+            events.append(event)
+            print("factor failure", event, flush=True)
+            if attempt == "fp64_recomputed" or not details["finite"]:
+                raise
+
+
 @torch.inference_mode()
 def convert_candidate(target, ids, asymmetric, method, *, alpha=1.0, passes=1,
-                      weighted=False, local=False, heldout=None, diagnostics=None):
+                      weighted=False, local=False, heldout=None, diagnostics=None,
+                      geometry=Geometry()):
     from openbonsai.adapters import load_adapter
     from openbonsai.stages.quantize import capture_layer0_inputs, capture_layer_kwargs
 
@@ -189,8 +212,8 @@ def convert_candidate(target, ids, asymmetric, method, *, alpha=1.0, passes=1,
         probe = capture_layer0_inputs(model, adapter, heldout, 4, model.device)
     reference = batches
     kwargs = capture_layer_kwargs(model, adapter, ids[:4], model.device)
-    signs, matrices = rotations(model.device)
-    rotation = basis(model.device, model.dtype)
+    signs, matrices = rotations(model.device, geometry)
+    rotation = basis(model.device, model.dtype, geometry)
     tensors = {f"signs.{w}": s for w, s in signs.items()}
     changes = {}
     for i, layer in enumerate(model.model.layers):
@@ -218,12 +241,24 @@ def convert_candidate(target, ids, asymmetric, method, *, alpha=1.0, passes=1,
                         collect(layer, probe, kwargs[i], [])
                 h, cross = statistics(layer, batches, kwargs[i], group, rotation, weights, targets,
                                       observed=observed)
-                factor = inverse_factor(h)
+                def recompute():
+                    _, moments = collect(layer, batches, kwargs[i], [group],
+                                         lambda x: transform(x, "token", rotation),
+                                         dtype=torch.float64)
+                    return moments[group[0]]
+
+                failures = diagnostics.setdefault("factor_failures", []) if diagnostics is not None else []
+                h, lower, factor = robust_factors(h, recompute, failures, geometry,
+                                                  f"model.layers.{i}.{group[0]}")
                 for key in group:
                     name = f"model.layers.{i}.{key}"
                     w = weights[key]
-                    adjusted = compensate(w, h, cross[key], alpha) if asymmetric else w
-                    codes, scales = ternary_gptq(adjusted, factor,
+                    adjusted = w
+                    if asymmetric:
+                        correction = torch.cholesky_solve(cross[key].to(lower.dtype), lower).T
+                        adjusted = w + alpha * correction.float()
+                        del correction
+                    codes, scales = ternary_gptq(adjusted, factor, geometry.group,
                                                  importance=h.diagonal() if weighted else None)
                     if method:
                         history = events = None
@@ -241,11 +276,11 @@ def convert_candidate(target, ids, asymmetric, method, *, alpha=1.0, passes=1,
                     module = layer.get_submodule(key)
                     module.weight.copy_(dense(codes, scales))
                     stack.enter_context(install(module, "token", rotation))
-                    for field, data in pack(codes.cpu(), scales.cpu()).items():
+                    for field, data in pack(codes.cpu(), scales.cpu(), geometry.group).items():
                         tensors[f"{name}.{field}"] = data
             if heldout is not None:
                 probe, _ = collect(layer, probe, kwargs[i], [])
             batches, _ = collect(layer, batches, kwargs[i], [])
         print(target, i+1, "/ 36", round(monotonic()-started, 2), "s", flush=True)
-    save_checkpoint(target, "D", tensors, src)
+    save_checkpoint(target, "D", tensors, src, geometry)
     return changes

@@ -27,17 +27,21 @@ def windows(length):
         first = end
 
 
-def restore(saved, name, limit=7):
+def restore(saved, name, limit=7, group=32):
     qw, qz, idx, scales = (saved.get_tensor(name + "." + key)
                             for key in ("qweight", "qzeros", "g_idx", "scales"))
-    if not torch.equal(idx, torch.arange(qw.size(0) * 8) // 32):
+    width, rows = qw.size(0)*8, qw.size(1)
+    if (group <= 0 or width % group or scales.shape != (width // group, rows)
+            or qz.shape != (width // group, rows // 8)):
+        raise ValueError(f"invalid grouped shapes in {name}")
+    if not torch.equal(idx, torch.arange(width) // group):
         raise ValueError(f"unexpected groups in {name}")
     if not (qz == 0x77777777).all() or scales.dtype != torch.float16:
         raise ValueError(f"unexpected zero point or scale format in {name}")
     codes = ((qw.T.unsqueeze(-1) >> SHIFTS) & 15) - 8
     if not (codes.abs() <= limit).all() or not (torch.isfinite(scales) & (scales > 0)).all():
         raise ValueError(f"invalid codes or scales in {name}")
-    return (codes.reshape(*scales.T.shape, 32) * scales.T.float().unsqueeze(-1)).flatten(1)
+    return (codes.reshape(*scales.T.shape, group) * scales.T.float().unsqueeze(-1)).flatten(1)
 
 
 def load_variant(base, source, method, root=ROOT):

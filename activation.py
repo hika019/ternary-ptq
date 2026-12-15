@@ -4,6 +4,7 @@ from contextlib import contextmanager
 import torch
 
 from calibration_eval import NAMES
+from ternary_geometry import Geometry
 
 
 def absmax(x, mode):
@@ -29,11 +30,11 @@ def transform(x, mode, rotation):
     return absmax(x, mode)
 
 
-def basis(device, dtype):
-    from openbonsai.core.hadamard import hadamard_matrix, seeded_signs
+def basis(device, dtype, geometry=Geometry()):
+    from openbonsai.core.hadamard import hadamard_matrix
 
-    return ({w: seeded_signs(w, w).to(device, dtype) for w in (4096, 12288)},
-            hadamard_matrix(4096, device).to(dtype))
+    return ({w: geometry.signs(w).to(device, dtype) for w in (4096, 12288)},
+            hadamard_matrix(geometry.block, device).to(dtype))
 
 
 def install(module, mode, rotation):

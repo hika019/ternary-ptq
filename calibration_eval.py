@@ -7,6 +7,7 @@ import torch
 from safetensors import safe_open
 
 from calibrated_gptq import rotations
+from ternary_geometry import Geometry
 from calibration_data import RESULTS, REVISION, ROOT, source
 from calibration_report import update_report
 from evaluate import restore, windows
@@ -17,16 +18,17 @@ from quantize import PROJECTIONS, source_tensors
 NAMES = {f"model.layers.{i}.{p}" for i in range(36) for p in PROJECTIONS}
 
 
-def load_gptq(model, mode, *, root=ROOT, input_rotation=False):
+def load_gptq(model, mode, *, root=ROOT, input_rotation=False, geometry=Geometry()):
+    group = geometry.group
     rotated = mode == "D"
     path = root / mode / ("rotated.safetensors" if rotated else "model.safetensors")
     with safe_open(path, framework="pt") as f, source_tensors(source()) as src:
         kept = set(src) - {n + ".weight" for n in NAMES}
         expected = kept
         if rotated:
-            if f.metadata() != {"revision": REVISION, "block": "4096", "group": "32"}:
+            if f.metadata() != geometry.metadata(REVISION):
                 raise ValueError("invalid D rotation metadata")
-            signs, matrices = rotations(model.device)
+            signs, matrices = rotations(model.device, geometry)
             expected = {f"signs.{width}" for width in signs}
             for width, reference in signs.items():
                 saved = f.get_tensor(f"signs.{width}")
@@ -48,20 +50,21 @@ def load_gptq(model, mode, *, root=ROOT, input_rotation=False):
         for n in sorted(NAMES):
             weight = model.get_submodule(n).weight
             rows, width = weight.shape
-            shapes = dict(qweight=(width//8, rows), qzeros=(width//32, rows//8),
-                          g_idx=(width,), scales=(width//32, rows))
+            shapes = dict(qweight=(width//8, rows), qzeros=(width//group, rows//8),
+                          g_idx=(width,), scales=(width//group, rows))
             for field, shape in shapes.items():
                 t = f.get_tensor(f"{n}.{field}")
                 dtype = torch.float16 if field == "scales" else torch.int32
                 if t.shape != shape or t.dtype != dtype:
                     raise ValueError(f"bad tensor {n}.{field}")
-            deq = restore(f, n, limit=1)
+            deq = restore(f, n, limit=1, group=group)
             if rotated and not input_rotation:
                 deq = deq.to(weight.device) @ matrices[width].T
             weight.copy_(deq)
     if rotated:
-        return dict(matrices=len(NAMES), unchanged=len(kept), group=32, code_limit=1,
-                    overlay_only=True, block=4096, seed="width", basis="signed Hadamard")
+        return dict(matrices=len(NAMES), unchanged=len(kept), group=group, code_limit=1,
+                    overlay_only=True, block=geometry.block, seed="width",
+                    basis="signed Hadamard")
     return dict(matrices=len(NAMES), unchanged=len(kept), group=32, code_limit=1)
 
 

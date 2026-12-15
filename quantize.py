@@ -72,16 +72,18 @@ def quantize(weight, method):
     return codes.to(torch.int8).reshape_as(weight), scales
 
 
-def pack(codes, scales):
+def pack(codes, scales, group=32):
     rows, width = codes.shape
+    if group <= 0 or width % group or width % 8 or scales.shape != (width // group, rows):
+        raise ValueError("invalid grouping or scale shape")
     if rows % 8:
         raise ValueError("output dimension must be divisible by 8")
     nibbles = codes.reshape(rows, -1, 8).int() + 8
     packed = (nibbles << SHIFTS).sum(2, dtype=torch.int32)
     return {
         "qweight": packed.T.contiguous(),
-        "qzeros": torch.full((width // 32, rows // 8), 0x77777777, dtype=torch.int32),
-        "g_idx": torch.arange(width, dtype=torch.int32) // 32,
+        "qzeros": torch.full((width // group, rows // 8), 0x77777777, dtype=torch.int32),
+        "g_idx": torch.arange(width, dtype=torch.int32) // group,
         "scales": scales,
     }
 

@@ -166,3 +166,8 @@ done
 `large_eval.py` は validation で選んだモデルを独立した GPTQ 形式で保存し、再度読み込んで全対象コードを検査する。
 元モデルを評価した際に、正解を予測する位置の最終隠れ状態を FP16 で保持する。比較モデルごとに変更のない出力ヘッドを適用して元の予測分布を再構成し、全語彙の KL と Top-1 一致率を計算する。
 `progress.json` は集計途中の記録。完了時には `final.json` を出力する。
+
+## Qwen3-8Bの三値化とINT8入力
+
+[手順2.6・3の中間報告](STEP_2_6_REPORT.md)に、ブロック内補償を使った巡回数・グループ幅・Hadamard回転幅の比較と再測定方法をまとめた。
+[測定JSON](results/ternary_layers/8B-step-2-6.json)から `python3 step26_report.py` で報告書を再生成できる。
