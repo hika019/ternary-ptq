@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 case "${1:-}" in
-    ayot_choice.py|ayot_check.py|ayot_eval.py|ayot_prepare.py|ayot_convert.py|ayot_score.py) ;;
+    g4_run.py|ayot_choice.py|ayot_check.py|ayot_eval.py|ayot_prepare.py|ayot_convert.py|ayot_score.py) ;;
     -m) [[ "${2:-}" == unittest ]] || exit 2 ;;
     *) exit 2 ;;
 esac

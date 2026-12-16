@@ -35,6 +35,10 @@ def sweep(codes, scales, h, target, search):
     residual = target - q @ h
     choices = q.new_tensor([-1, 0, 1])
     group = q.size(1) // scales.size(0)
+    if search == "joint81":
+        if group != 4:
+            raise ValueError("joint81 requires G4")
+        candidates = torch.cartesian_prod(*([choices] * 4))
     for start in range(0, q.size(1), group):
         end = start + group
         block = slice(start, end)
@@ -47,7 +51,14 @@ def sweep(codes, scales, h, target, search):
         b = (p * c).sum(1)
         best = optimal(a, b, s)
         s = torch.where((best - s) * ((best + s) * a - 2*b) < 0, best, s)
-        if search:
+        if search == "joint81":
+            aa = ((candidates @ g) * candidates).sum(1)
+            bb = p @ candidates.T
+            t = optimal(aa, bb, scales[start // group].float()[:, None])
+            index = (t * (aa * t - 2 * bb)).argmin(1)
+            c = candidates[index]
+            s = t.gather(1, index[:, None])[:, 0]
+        elif search:
             for j in range(group):
                 delta = choices - c[:, j:j+1]
                 # Recompute local products to avoid accumulating roundoff over the sweep.
@@ -106,11 +117,11 @@ def refine(weight, h, cross, codes, scales, method, *, passes=1, history=None,
         target.add_(cross.T)
     initial = codes.clone(), scales.clone()
     sweep(codes, scales, h, target, False)
-    if method == "joint":
+    if method in ("joint", "joint81"):
         for index in range(passes):
             if history is not None:
                 prior = codes.clone(), scales.clone()
-            sweep(codes, scales, h, target, True)
+            sweep(codes, scales, h, target, method)
             if history is not None:
                 history.append(check_update(*prior, codes, scales, h, target,
                                             f"{name} pass {index+1}", events))
@@ -217,6 +228,9 @@ def convert_candidate(target, ids, asymmetric, method, *, alpha=1.0, passes=1,
     tensors = {f"signs.{w}": s for w, s in signs.items()}
     changes = {}
     for i, layer in enumerate(model.model.layers):
+        if method == "joint81" and i == 0:
+            torch.cuda.synchronize()
+            torch.cuda.reset_peak_memory_stats()
         started = monotonic()
         targets = None
         if asymmetric:
@@ -281,6 +295,15 @@ def convert_candidate(target, ids, asymmetric, method, *, alpha=1.0, passes=1,
             if heldout is not None:
                 probe, _ = collect(layer, probe, kwargs[i], [])
             batches, _ = collect(layer, batches, kwargs[i], [])
+        if method == "joint81" and i == 0:
+            torch.cuda.synchronize()
+            seconds = monotonic() - started
+            profile = dict(seconds=seconds, estimated_seconds=36*seconds,
+                           peak_allocated_bytes=torch.cuda.max_memory_allocated(),
+                           peak_reserved_bytes=torch.cuda.max_memory_reserved())
+            print(profile, flush=True)
+            if diagnostics is not None:
+                diagnostics["first_layer"] = profile
         print(target, i+1, "/ 36", round(monotonic()-started, 2), "s", flush=True)
     save_checkpoint(target, "D", tensors, src, geometry)
     return changes
