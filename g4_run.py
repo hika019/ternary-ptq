@@ -40,7 +40,7 @@ def convert(sample):
         raise ValueError("stale overlay")
 
 
-def choices(model, tok, pairs):
+def choices(model, tok, pairs, folder=FOLDER):
     choices = read(PRIOR / "choice_protocol.json")["choices"]
     if [[j] for j in choices] != [tok.encode(c, add_special_tokens=False) for c in "ABCD"]:
         raise ValueError("choice tokens changed")
@@ -54,7 +54,7 @@ def choices(model, tok, pairs):
         for (key, row), j in zip(chunk, logits.argmax(-1).tolist()):
             records.append(dict(id=key, tokens=[choices[j]], text="ABCD"[j],
                                 **score("mmlu", row, "ABCD"[j])))
-    save(FOLDER / "choice.json", dict(records=records, seconds=monotonic()-start))
+    save(folder / "choice.json", dict(records=records, seconds=monotonic()-start))
 
 
 @torch.inference_mode()

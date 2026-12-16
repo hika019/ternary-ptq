@@ -9,6 +9,9 @@ ROOT = Path("output/g4_81")
 PRIOR = Path("output/ayot")
 
 
+ANSWER = re.compile(r"(?i)\b(?:(?:final\s+)?answer\s*:|final\s+answer(?=\s+(?:[+$\d-]|\\\$)))")
+
+
 def parse(row):
     tokens = row["tokens"]
     if len(tokens) >= LIMIT["gsm8k"] and not {151645, 151643}.intersection(tokens):
@@ -21,13 +24,13 @@ def parse(row):
     for index, field in enumerate(fields[1:], 1):
         if index < len(fields)-1:
             # Markdown section headings are common in the reasoning.
-            if re.match(r"(?i)\s*[a-z]", field) and not re.match(r"(?i)\s*(?:final\s+)?answer\s*:", field):
+            if re.match(r"(?i)\s*[a-z]", field) and not ANSWER.match(field.lstrip()):
                 continue
             field = field.replace(r"\$", "$")
             field = re.sub(r"\$\$\s*\\boxed\{([\d,.]+)\}\s*\$\$", r"\1", field)
             field = re.split(r"(?i)\n\s*step-by-step explanation:", field)[0]
             field = re.sub(r"(?i)\n\s*#*\s*(?:final\s+)?answer:?\s*$", "", field)
-        for part in re.split(r"(?i)\b(?:final\s+)?answer\s*:", field):
+        for part in ANSWER.split(field):
             if not part.strip():
                 continue
             match = re.fullmatch(r"\s*([+-]?)\$?([+-]?[\d,]+(?:\.\d+)?)(?:%| +[a-zA-Z]+(?: per [a-zA-Z]+)?)?\.?\s*", part)
@@ -42,7 +45,7 @@ def parse(row):
     return (answers.pop(), None) if answers else (None, "extraction")
 
 
-def score(folder, previous=None):
+def score(folder, previous=None, root=ROOT):
     rows = []
     changes = []
     for path in sorted(folder.glob("gsm8k-*.json")):
@@ -60,7 +63,7 @@ def score(folder, previous=None):
                     changes.append(dict(before=old, after=result, cause=reason or "format"))
     if len({r["id"] for r in rows}) != len(rows) or len(rows) != 659:
         raise ValueError(folder)
-    out = ROOT / folder.name
+    out = root / folder.name
     out.mkdir(parents=True, exist_ok=True)
     (out / "scores.json").write_text(json.dumps(rows, indent=2))
     return dict(before=sum(r["correct"] for r in previous) if previous else None,

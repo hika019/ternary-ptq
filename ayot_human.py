@@ -47,9 +47,12 @@ def main(names):
         raise RuntimeError("runner self-test failed")
     tests = read(ROOT / "tests.json")
     for name in names:
-        if name not in ("FP16", "A", "B", "C"):
+        if name in ("KD1", "KD2", "KD3"):
+            folder = Path("output/g4_kd") / name
+        elif name in ("FP16", "A", "B", "C"):
+            folder = ROOT / name
+        else:
             raise ValueError(name)
-        folder = ROOT / name
         rows = [r for p in sorted(folder.glob("humaneval-*.json")) for r in read(p)["records"]]
         if [r["id"] for r in rows] != read(ROOT / "protocol.json")["dev"]["humaneval"]:
             raise ValueError("generation incomplete")
