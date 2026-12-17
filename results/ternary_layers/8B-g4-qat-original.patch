@@ -1,0 +1,206 @@
+--- a/g4_qat.py
++++ b/g4_qat.py
+@@ -1,6 +1,5 @@
+ """G4 code and scale distillation. Each projection is used once per backward."""
+ import json
+-import sys
+ from pathlib import Path
+ from time import monotonic
+ 
+@@ -15,7 +14,7 @@
+ from g4_qat_cache import WORK, K0
+ from quantize import pack
+ 
+-STEPS = (8, 32, 64, 128, 192, 256)
++STEPS = (8, 32, 64, 128)
+ 
+ 
+ def initialize(weight, scales, codes):
+@@ -66,24 +65,23 @@
+ 
+ 
+ @torch.no_grad()
+-def prepare(ids, base, qat):
++def prepare(ids):
+     student = original(source()).requires_grad_(False)
+     rotation = basis("cuda", torch.float16, G4)
+     rotation32 = tuple_rotation(rotation)
+-    teacher = {n: student.get_submodule(n).weight.detach().clone() for n in NAMES} if qat else {}
+-    audit = load(student, base)
++    teacher = {n: student.get_submodule(n).weight.detach().clone() for n in NAMES}
++    audit = load(student, BASE)
+     with inputs(student, "token", rotation):
+         expected = outputs(student, ids, False)[0]
+     modules = {}
+-    with safe_open(base/"D/rotated.safetensors", framework="pt") as f:
++    with safe_open(WEIGHTS, framework="pt") as f:
+         for name in sorted(NAMES):
+-            m = (QATLinear if qat else ScaleLinear)(student.get_submodule(name).weight,
++            m = QATLinear(student.get_submodule(name).weight,
+                           f.get_tensor(name+".scales").cuda(), rotation)
+-            if qat:
+-                w = transform(teacher.pop(name).float(), "fp16", rotation32)
+-                m.z = initialize(w, m.base, m.codes)
+-                if not torch.equal(m.z.round(), m.codes):
+-                    raise ValueError(name)
++            w = transform(teacher.pop(name).float(), "fp16", rotation32)
++            m.z = initialize(w, m.base, m.codes)
++            if not torch.equal(m.z.round(), m.codes):
++                raise ValueError(name)
+             modules[name] = m
+             student.set_submodule(name, m)
+     actual = outputs(student, ids, False)[0]
+@@ -99,18 +97,13 @@
+ 
+ 
+ @torch.no_grad()
+-def codes(m):
+-    return m.z.round().char() if hasattr(m, "z") else m.codes
+-
+-
+-@torch.no_grad()
+-def export(folder, modules, base):
++def export(folder, modules):
+     path = folder/"D/rotated.safetensors"
+     path.parent.mkdir()
+-    with safe_open(base/"D/rotated.safetensors", framework="pt") as f:
++    with safe_open(WEIGHTS, framework="pt") as f:
+         tensors = {k: f.get_tensor(k) for k in f.keys() if k.startswith("signs.")}
+         for name, m in modules.items():
+-            for key, value in pack(codes(m).flatten(1).cpu(),
++            for key, value in pack(m.z.round().char().flatten(1).cpu(),
+                                    m.scales().T.contiguous().cpu(), 4).items():
+                 tensors[name+"."+key] = value
+         save_file(tensors, path, metadata=f.metadata())
+@@ -118,63 +111,26 @@
+     audit = load(model, folder)
+     for name, m in modules.items():
+         if not torch.equal(model.get_submodule(name).weight,
+-                           (codes(m)*m.scales().unsqueeze(-1)).flatten(1)):
++                           (m.z.round()*m.scales().unsqueeze(-1)).flatten(1)):
+             raise ValueError(name)
+-    result = dict(sha256=checksum(path), audit=audit, scales=COUNT)
+-    if folder.name == "B_fixed":
+-        old = Path("output/g4_kd_low_lr/KD1/D/rotated.safetensors")
+-        with safe_open(old, framework="pt") as f:
+-            result["different_scales"] = sum((f.get_tensor(k) != v).sum().item()
+-                                             for k, v in tensors.items() if k.endswith(".scales"))
+-            result["matches_KD1"] = result["different_scales"] == 0
+-    save(folder/"model.json", result)
+-
+-
+-def main(name="B_QAT", parent=None):
+-    if (parent or name) not in ("B_QAT", "C_QAT", "B_fixed", "C_fixed"):
+-        raise ValueError(name)
+-    if parent and name not in ("repeat", "fresh"):
+-        raise ValueError(name)
+-    variant = (parent or name)[0]
+-    base = BASE.parent/variant
+-    qat = (parent or name).endswith("_QAT")
++    save(folder/"model.json", dict(sha256=checksum(path), audit=audit, scales=COUNT))
++
++
++def main():
+     info = json.loads((WORK/"inputs.json").read_text())
+     path = WORK/"teacher.safetensors"
+-    if (checksum(path) != info["sha256"] or checksum(base/"D/rotated.safetensors") != info["refs"][variant]["sha256"]
++    if (checksum(path) != info["sha256"] or checksum(WEIGHTS) != info["refs"]["B"]["sha256"]
+             or source().name != info["revision"] or info["order"] != ORDER or info["K0"] != K0):
+         raise ValueError("cache mismatch")
+     cache = load_file(path)
+     ids = cache["ids"].cuda()
+-    if name == "fresh":
+-        fresh = WORK/"fresh.safetensors"
+-        if checksum(fresh) != json.loads((WORK/"fresh_inputs.json").read_text())["sha256"]:
+-            raise ValueError("fresh cache")
+-        new = load_file(fresh)
+-        ids[:128].copy_(new["ids"])
+-        cache["hidden"] = torch.cat([new["hidden"], cache["hidden"][128:]])
+-    folder = WORK/name
++    folder = WORK/"B_QAT"
+     folder.mkdir()
+-    student, modules, audit = prepare(ids[:1], base, qat)
+-    save(folder/"initial.json", dict(parent=parent, audit=audit, codes=4*COUNT, max_diff=0,
++    student, modules, audit = prepare(ids[:1])
++    save(folder/"initial.json", dict(audit=audit, codes=4*COUNT, max_diff=0,
+                                     code=checksum(Path(__file__))))
+     params = [m.u for m in modules.values()]
+     opt = torch.optim.AdamW(params, lr=.0001, weight_decay=0, fused=True)
+-    if parent:
+-        root = WORK/parent
+-        state = torch.load(root/"state.pt", map_location="cpu", weights_only=True, mmap=True)
+-        if state["order"] != ORDER or state["K0"] != K0 or state["step"] != 128:
+-            raise ValueError("resume")
+-        with torch.no_grad():
+-            for p, value in zip(params, state["u"], strict=True):
+-                p.copy_(value)
+-        opt.load_state_dict(state["optimizer"])
+-        if any(opt.state[p]["step"].item() != 128 for p in params):
+-            raise ValueError("optimizer step")
+-        del state
+-        if qat:
+-            with safe_open(root/"z.safetensors", framework="pt") as f:
+-                for key, m in modules.items():
+-                    m.z.copy_(f.get_tensor(key))
+     records, probes = [], []
+ 
+     def kl(i):
+@@ -190,13 +146,11 @@
+         print(probes[-1])
+         save(folder/"probes.json", probes)
+ 
+-    probe(128 if parent else 0)
+-    if parent or variant == "B":
+-        ref = WORK/parent if parent else Path("output/g4_kd_low_lr/KD1")
+-        baseline = json.loads((ref/"probes.json").read_text())[-1 if parent else 0]
+-        if max(abs(a-b) for a, b in zip(probes[0]["windows"], baseline["windows"], strict=True)) > 1e-6:
+-            raise ValueError("teacher or resume parity")
+-    for step, i in enumerate(ORDER, 129 if parent else 1):
++    probe(0)
++    baseline = json.loads(Path("output/g4_kd_low_lr/KD1/probes.json").read_text())[0]
++    if max(abs(a-b) for a, b in zip(probes[0]["windows"], baseline["windows"], strict=True)) > 1e-6:
++        raise ValueError("teacher cache parity")
++    for step, i in enumerate(ORDER, 1):
+         start = monotonic()
+         opt.zero_grad(set_to_none=True)
+         for m in modules.values():
+@@ -206,32 +160,29 @@
+         if not torch.isfinite(k):
+             raise ValueError("KL")
+         (k/K0).backward()
+-        if qat and not torch.stack([m.valid for m in modules.values()]).all():
++        if not torch.stack([m.valid for m in modules.values()]).all():
+             raise ValueError("code gradient")
+         norm = torch.nn.utils.clip_grad_norm_(params, 1., error_if_nonfinite=True)
+         opt.step()
+         torch.cuda.synchronize()
+         row = dict(step=step, index=i, K=k.item(), norm=norm.item(),
+                    seconds=monotonic()-start, peak_bytes=torch.cuda.max_memory_allocated())
+-        if qat and step in STEPS:
++        if step in STEPS:
+             a, b, c, d = torch.stack([m.stats for m in modules.values()]).sum(0).tolist()
+             row.update(total=4*COUNT, from_start=a, last=b, previous=c, reverted=d,
+                        rates=[a/(4*COUNT), b/(4*COUNT), d/c if c else None])
+-        if step in STEPS:
+             probe(step)
+         print(row)
+         records.append(row)
+         save(folder/"steps.json", records)
+     opt.zero_grad(set_to_none=True)
+-    if not parent:
+-        torch.save(dict(u=[p.detach() for p in params], optimizer=opt.state_dict(),
+-                        order=ORDER, K0=K0, step=128), folder/"state.pt")
+-        if qat:
+-            save_file({n: m.z.cpu() for n, m in modules.items()}, folder/"z.safetensors")
++    torch.save(dict(u=[p.detach() for p in params], optimizer=opt.state_dict(),
++                    order=ORDER, K0=K0, step=128), folder/"state.pt")
++    save_file({n: m.z.cpu() for n, m in modules.items()}, folder/"z.safetensors")
+     del opt
+     torch.cuda.empty_cache()
+-    export(folder, modules, base)
++    export(folder, modules)
+ 
+ 
+ if __name__ == "__main__":
+-    main(*sys.argv[1:])
++    main()
