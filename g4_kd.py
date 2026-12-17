@@ -1,5 +1,6 @@
 """Simultaneous G4 scale distillation on the frozen B calibration windows."""
 import json
+import math
 import sys
 from pathlib import Path
 from time import monotonic
@@ -97,14 +98,29 @@ def export(folder, modules):
     return checksum(path)
 
 
-def train(method, student, teacher, modules, data, norms):
+def train(method, student, teacher, modules, data, norms, root=OUT, windows=None):
     trial = method == "trial"
-    folder = OUT / method
+    folder = root / method
     folder.mkdir(exist_ok=trial)
     params = [m.u for m in modules.values()]
-    opt = torch.optim.AdamW(params, lr=.001, weight_decay=0, fused=True)
+    opt = torch.optim.AdamW(params, lr=.001 if windows is None else .0001, weight_decay=0, fused=True)
     records = []
     torch.cuda.reset_peak_memory_stats()
+    probes = []
+
+    @torch.no_grad()
+    def probe(step):
+        start = monotonic()
+        values = [losses(teacher, student, w[None], False)[0].item() for w in windows]
+        if not all(map(math.isfinite, values)):
+            raise ValueError("invalid validation KL")
+        probes.append(dict(step=step, windows=values, mean=sum(values)/4,
+                           seconds=monotonic()-start, peak_bytes=torch.cuda.max_memory_allocated()))
+        save(folder/"probes.json", probes)
+        print(method, probes[-1])
+
+    if windows is not None:
+        probe(0)
     for step, index in enumerate(ORDER[:1] if trial else ORDER, 1):
         start = monotonic()
         opt.zero_grad(set_to_none=True)
@@ -113,6 +129,8 @@ def train(method, student, teacher, modules, data, norms):
         loss = t*k/norms[0]
         if h is not None:
             loss = loss + (1-t)*h/norms[1]
+        if not torch.isfinite(loss):
+            raise ValueError("nonfinite loss")
         loss.backward()
         if any(p.grad is None for p in params):
             raise ValueError("disconnected scale")
@@ -133,11 +151,15 @@ def train(method, student, teacher, modules, data, norms):
                    peak_bytes=torch.cuda.max_memory_allocated())
         records.append(row)
         print(method, row)
+        if windows is not None and step in (8, 32, 64, 128):
+            probe(step)
         save(folder/"steps.json", dict(records=records, checks=checks,
              estimate_seconds=128*sum(r["seconds"] for r in records[:3])/min(step, 3)))
     with torch.no_grad():
         if not trial:
+            start = monotonic()
             save(folder/"model.json", dict(sha256=export(folder, modules), scales=COUNT,
+                                          seconds=monotonic()-start,
                                           matrices=len(modules), readback=True))
         for p in params:
             p.zero_()
@@ -145,13 +167,25 @@ def train(method, student, teacher, modules, data, norms):
 
 
 def main(methods):
+    low = methods == ["--low-lr"]
+    root = Path("output/g4_kd_low_lr") if low else OUT
+    windows = None
+    if low:
+        from layer_analysis import token_ids
+        old = json.loads((OUT/"inputs.json").read_text())
+        tokens, validation = token_ids(source(), "validation")
+        windows = torch.tensor(tokens[:8192], device="cuda").view(4, 2048)
+        methods = ["KD1", "KD2"]
     prior = json.loads(Path("results/ternary_layers/8B-g4-ayot.json").read_text())
     ref = prior["artifacts"]["B"]["conversion"]
     ids = load_file(BASE/"calibration.safetensors")["ids"]
     if (ids.shape != (128, 2048) or ids.dtype != torch.long or digest(ids) != ref["sample"]
             or checksum(WEIGHTS) != ref["sha256"] or source().name != prior["config"]["model"]):
         raise ValueError("input mismatch")
-    OUT.mkdir(exist_ok=True)
+    if low and (old["order"] != ORDER or old["B"] != ref or
+                validation != prior["reference_config"]["validation_sha256"]):
+        raise ValueError("previous run mismatch")
+    root.mkdir(exist_ok=True)
     print("verified", ref)
     student = original(source()).requires_grad_(False)
     audit = load(student, BASE)
@@ -180,10 +214,10 @@ def main(methods):
         values = [[v.item() for v in losses(teacher, student, data[i:i+1], True)] for i in ORDER[:4]]
         norms = [sum(x)/4 for x in zip(*values)]
         print("normalizers", norms)
-        save(OUT/"inputs.json", dict(order=ORDER, revision=source().name, B=ref, audit=audit,
+        save(root/"inputs.json", dict(order=ORDER, revision=source().name, B=ref, audit=audit,
              first=first, max_diff=diff, values=values, norms=norms, code=checksum(Path(__file__))))
-    for method in ["trial", *methods]:
-        train(method, student, teacher, modules, data, norms)
+    for method in (methods if low else ["trial", *methods]):
+        train(method, student, teacher, modules, data, norms, root, windows)
 
 
 if __name__ == "__main__":
