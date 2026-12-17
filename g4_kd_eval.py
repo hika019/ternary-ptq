@@ -21,7 +21,9 @@ from layer_analysis import original, save, token_ids
 
 @torch.inference_mode()
 def main(method, stage=None):
-    qat = method in ("B_QAT", "C_QAT", "C_fixed", "B_fixed", "repeat", "fresh")
+    qat = method in ("B_QAT_001", "B_QAT", "C_QAT", "C_fixed", "B_fixed", "repeat", "fresh")
+    if method == "B_QAT_001" and stage != "quick":
+        raise ValueError("quick evaluation only")
     if qat and not stage:
         raise ValueError("stage required")
     if not qat and method not in ("KD1", "KD2", "KD3"):
@@ -57,7 +59,15 @@ def main(method, stage=None):
         measure(original(source()), tokens, cache, True)
     model = original(source())
     audit = load(model, folder)
-    with inputs(model, "token", basis("cuda", torch.float16, G4)):
+    rotation = basis("cuda", torch.float16, G4)
+    if method == "B_QAT_001":
+        from ayot_check import trace
+        with trace(model, rotation) as calls:
+            model(torch.tensor([ids[:16]], device="cuda"), use_cache=False)
+        if len(calls) != 252 or any(lengths != [16] for lengths in calls.values()):
+            raise ValueError("incomplete INT8 activation check")
+        audit["verified_token_int8"] = len(calls)
+    with inputs(model, "token", rotation):
         if stage != "quick" and not path.exists():
             row = measure(model, tokens, cache, False)
             save(path, dict(row, audit=audit, seconds=monotonic()-start,

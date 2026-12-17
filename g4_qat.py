@@ -26,7 +26,7 @@ def initialize(weight, scales, codes):
 def update(m, grad):
     before = m.z.round().char()
     m.valid = torch.isfinite(grad).all()
-    m.z.add_(grad.sign(), alpha=-.0001).clamp_(-1, 1)
+    m.z.add_(grad.sign(), alpha=-m.code_lr).clamp_(-1, 1)
     if m.step in STEPS or m.step+1 in STEPS:
         now = m.z.round().char()
         if m.step in STEPS:
@@ -59,6 +59,8 @@ class Projection(torch.autograd.Function):
 
 
 class QATLinear(ScaleLinear):
+    code_lr = .0001
+
     def forward(self, x):
         y = transform(x, "fp16", self.rotation)
         a = absmax(y.detach(), "token") + (y-y.detach())
@@ -131,13 +133,14 @@ def export(folder, modules, base):
 
 
 def main(name="B_QAT", parent=None):
-    if (parent or name) not in ("B_QAT", "C_QAT", "B_fixed", "C_fixed"):
+    variant_name = "B_QAT" if name == "B_QAT_001" else (parent or name)
+    if variant_name not in ("B_QAT", "C_QAT", "B_fixed", "C_fixed"):
         raise ValueError(name)
     if parent and name not in ("repeat", "fresh"):
         raise ValueError(name)
-    variant = (parent or name)[0]
+    variant = variant_name[0]
     base = BASE.parent/variant
-    qat = (parent or name).endswith("_QAT")
+    qat = variant_name.endswith("_QAT")
     info = json.loads((WORK/"inputs.json").read_text())
     path = WORK/"teacher.safetensors"
     if (checksum(path) != info["sha256"] or checksum(base/"D/rotated.safetensors") != info["refs"][variant]["sha256"]
@@ -155,7 +158,11 @@ def main(name="B_QAT", parent=None):
     folder = WORK/name
     folder.mkdir()
     student, modules, audit = prepare(ids[:1], base, qat)
-    save(folder/"initial.json", dict(parent=parent, audit=audit, codes=4*COUNT, max_diff=0,
+    code_lr = .001 if name == "B_QAT_001" else .0001
+    if qat:
+        for m in modules.values():
+            m.code_lr = code_lr
+    save(folder/"initial.json", dict(code_lr=code_lr if qat else None, parent=parent, audit=audit, codes=4*COUNT, max_diff=0,
                                     code=checksum(Path(__file__))))
     params = [m.u for m in modules.values()]
     opt = torch.optim.AdamW(params, lr=.0001, weight_decay=0, fused=True)

@@ -5,7 +5,7 @@ from pathlib import Path
 import torch
 from safetensors.torch import save_file, load_file
 
-from g4_qat import Projection, QATLinear, initialize
+from g4_qat import Projection, QATLinear, initialize, update
 
 
 class TestQAT(unittest.TestCase):
@@ -26,6 +26,17 @@ class TestQAT(unittest.TestCase):
         m.step = 8
         Projection.apply(-x, m.scales().float(), m).sum().backward()
         self.assertEqual(m.stats.tolist(), [0, 4, 4, 4])
+
+    def test_code_lr(self):
+        w = torch.zeros(1, 4)
+        for lr, expected in ((.0001, 0), (.001, 1)):
+            m = QATLinear(w, torch.ones(1, 1), None)
+            m.step = 1
+            m.code_lr = lr
+            m.z = torch.full_like(w, .4995)
+            update(m, -torch.ones_like(w))
+            self.assertEqual(m.z.round().tolist(), [[expected]*4])
+            self.assertEqual(m.u.item(), 0.)
 
     def test_mismatch(self):
         codes = torch.tensor([[[0, 1, -1, 0]]])
