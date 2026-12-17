@@ -21,13 +21,16 @@ from layer_analysis import original, save, token_ids
 
 @torch.inference_mode()
 def main(method, stage=None):
-    if method not in ("KD1", "KD2", "KD3"):
+    qat = method in ("B_QAT", "C_QAT", "C_fixed", "B_fixed", "repeat", "fresh")
+    if qat and not stage:
+        raise ValueError("stage required")
+    if not qat and method not in ("KD1", "KD2", "KD3"):
         raise ValueError(method)
     root = OUT
     if stage:
         if stage not in ("quick", "full") or method == "KD3":
             raise ValueError(stage)
-        root = Path("output/g4_kd_low_lr")
+        root = Path("output/g4_qat_ayot" if qat else "output/g4_kd_low_lr")
         if stage == "full" and read(root/"selection.json")["winner"] != method:
             raise ValueError("not selected")
     folder = root / method

@@ -27,8 +27,8 @@ def records(folder, task, keys):
     return rows
 
 
-def evaluate(method, stage, ids):
-    folder = OUT/method
+def evaluate(method, stage, ids, root=OUT):
+    folder = root/method
     if not (folder/f"{stage}.json").exists():
         subprocess.run(["bash", "run_ayot.sh", "g4_kd_eval.py", method, stage], check=True)
     if run("def f(): return 1", "assert f() == 1") or run("pass", "assert False") != "assertion":
