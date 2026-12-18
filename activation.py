@@ -33,7 +33,7 @@ def transform(x, mode, rotation):
 def basis(device, dtype, geometry=Geometry()):
     from openbonsai.core.hadamard import hadamard_matrix
 
-    return ({w: geometry.signs(w).to(device, dtype) for w in (4096, 12288)},
+    return ({w: geometry.signs(w).to(device, dtype) for w in geometry.widths},
             hadamard_matrix(geometry.block, device).to(dtype))
 
 
@@ -44,11 +44,11 @@ def install(module, mode, rotation):
 
 
 @contextmanager
-def inputs(model, mode, rotation):
+def inputs(model, mode, rotation, names=NAMES):
     handles = []
     try:
         if rotation is not None or mode != "fp16":
-            for name in sorted(NAMES):
+            for name in sorted(names):
                 handles.append(install(model.get_submodule(name), mode, rotation))
         yield
     finally:

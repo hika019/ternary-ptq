@@ -69,7 +69,7 @@ def encode(tok, text):
     return tok.encode(text, add_special_tokens=False, verbose=False)
 
 
-def pair(tok, domain, row):
+def pair(tok, domain, row, end_token="<|im_end|>\n"):
     output = row["output"].strip()
     if row["limit"]:
         return
@@ -86,8 +86,8 @@ def pair(tok, domain, row):
     explanation = encode(tok, output[:start].rstrip())
     if len(explanation) < 16:
         return
-    final = encode(tok, "\n\n" + output[start:] + "<|im_end|>\n")
-    reference = encode(tok, row["reference"].strip() + "<|im_end|>\n")
+    final = encode(tok, "\n\n" + output[start:] + end_token)
+    reference = encode(tok, row["reference"].strip() + end_token)
     return dict(id=row["id"], B=prefix+reference, C=prefix+explanation+final,
                 capacity=len(explanation)-16, end=len(prefix)+len(explanation),
                 prefix=len(prefix), protected=len(final))
@@ -109,12 +109,13 @@ def select(pairs):
             return [p for p in pairs if p["id"] in keys], excess
 
 
-def paired(domain, tok, model, overlap):
+def paired(domain, tok, model, overlap, *, teacher=TEACHER, generate_fn=generate,
+           eos=(151645, 151643), end_token="<|im_end|>\n"):
     pool = candidates(domain, overlap)
     pairs = []
     for idx in range(24):
         prefix = "code_detailed" if domain == "code" else domain
-        path = TEACHER / f"{prefix}-{idx:03}.json"
+        path = teacher / f"{prefix}-{idx:03}.json"
         rows = [next(pool) for _ in range(BATCH)]
         if path.exists():
             cached = json.loads(path.read_text())["rows"]
@@ -124,13 +125,13 @@ def paired(domain, tok, model, overlap):
         else:
             start = monotonic()
             texts = [prompt(tok, REQUEST[domain] + "\n\n" + r["question"]) for r in rows]
-            batch = tok(texts, padding=True, return_tensors="pt").to("cuda")
-            ids = generate(model, **batch, max_new_tokens=LIMITS[domain])
+            batch = tok(texts, padding=True, return_tensors="pt", add_special_tokens=end_token != "<|eot_id|>").to("cuda")
+            ids = generate_fn(model, **batch, max_new_tokens=LIMITS[domain])
             for r, seq in zip(rows, ids[:, batch.input_ids.size(1):].tolist()):
-                stop = next((j for j, t in enumerate(seq) if t in (151645, 151643)), len(seq))
+                stop = next((j for j, t in enumerate(seq) if t in eos), len(seq))
                 r.update(output=tok.decode(seq[:stop]), tokens=seq[:stop+1], limit=stop == LIMITS[domain])
             save(path, dict(rows=rows, seconds=monotonic()-start))
-        pairs.extend(p for row in rows if (p := pair(tok, domain, row)))
+        pairs.extend(p for row in rows if (p := pair(tok, domain, row, end_token)))
         totals = [sum(len(p[k]) for p in pairs) for k in ("B", "C")]
         print(domain, idx, len(pairs), totals, "minimum C", totals[1]-sum(p["capacity"] for p in pairs))
         if totals[0] >= BUDGET:
@@ -168,7 +169,7 @@ def write_pairs(domain, selected, excess):
         save(folder / (domain + ".json"), dict(ids=ids, manifest=manifest))
 
 
-def shared(tok, overlap):
+def shared(tok, overlap, *, root=ROOT, names=("B", "C"), end_token="<|im_end|>\n"):
     texts = pq.read_table("output/calibration/train.parquet", columns=["text"])["text"].to_pylist()
     ja = json.loads((TRAIN / "ja.jsonl").read_text())
     en = [json.loads(line) for line in (TRAIN / "en.jsonl").read_text().splitlines()]
@@ -192,7 +193,7 @@ def shared(tok, overlap):
                     if (context or i % 2 != int(language == "en") or not answer
                             or overlap.matches(question) or overlap.matches(answer)):
                         continue
-                    text = prompt(tok, question) + answer + "<|im_end|>\n"
+                    text = prompt(tok, question) + answer + end_token
                 tokens = encode(tok, text)
                 ids.extend(tokens[:left])
                 manifest.append(dict(id=f"{language}/{i}", length=min(left, len(tokens)),
@@ -202,8 +203,8 @@ def shared(tok, overlap):
                     break
             if left:
                 raise ValueError(language)
-        for name in ("B", "C"):
-            save(ROOT / name / (domain + ".json"), dict(ids=ids, manifest=manifest))
+        for name in names:
+            save(root / name / (domain + ".json"), dict(ids=ids, manifest=manifest))
 
 
 def assemble():

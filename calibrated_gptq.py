@@ -123,7 +123,7 @@ def collect(layer, batches, kwargs, groups, preprocess=None, *, dtype=torch.floa
 def rotations(device, geometry=Geometry()):
     from openbonsai.core.hadamard import rotation_matrix, seeded_signs
 
-    signs = {w: seeded_signs(w, w) for w in (4096, 12288)}
+    signs = {w: seeded_signs(w, w) for w in geometry.widths}
     return signs, {w: rotation_matrix(s, geometry.block, device) for w, s in signs.items()}
 
 

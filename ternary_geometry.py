@@ -9,6 +9,7 @@ GROUPS = (4, 8, 16, 32, 64, 128, 256)
 class Geometry:
     block: int = 4096
     group: int = 32
+    widths: tuple = (4096, 12288)
 
     def __post_init__(self):
         if self.block not in BLOCKS or self.group not in GROUPS:

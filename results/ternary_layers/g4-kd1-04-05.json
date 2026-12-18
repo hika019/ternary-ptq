@@ -1,0 +1,749 @@
+{
+  "calibration": {
+    "sources": {
+      "ja.jsonl": [
+        "kunishou/databricks-dolly-15k-ja",
+        "6391034b0126850543299cda071dc6281c31a6fb",
+        "databricks-dolly-15k-ja.json"
+      ],
+      "en.jsonl": [
+        "databricks/databricks-dolly-15k",
+        "bdd27f4d94b9c1f951818a7da7fd7aeea5dbff1a",
+        "databricks-dolly-15k.jsonl"
+      ],
+      "code.parquet": [
+        "nvidia/OpenCodeInstruct",
+        "8f3ba5bafe4d6e8db46082cf7ae6741bc370604d",
+        "data/train-00000-of-00050.parquet"
+      ]
+    },
+    "hashes": {
+      "output/ayot/train/ja.jsonl": "f4f814b77074a864ed15859b354470b10b8d970647165dc4e2ed08a6ff139417",
+      "output/ayot/train/en.jsonl": "2df9083338b4abd6bceb5635764dab5d833b393b55759dffb0959b6fcbf794ec",
+      "output/ayot/train/code.parquet": "342757e0c6b706c8f68cf0a867ead5c417d0273726453dbcfc934f5c3c6ca891",
+      "output/ayot/raw/gsm8k-train.parquet": "ea82612ea9582142387730c793eb67d3b12849002bc0b7fa6f8efafa7351419d",
+      "output/calibration/train.parquet": "e83889baabc497075506f91975be5fac0d45c5290b6b20582c8cd1e853d0c9f7"
+    },
+    "sample": "038e6baf23d3ad4df3b912315153216f24e89d0b4bb04bd4eb14168b72d83996"
+  },
+  "development_8B": {
+    "gsm8k": {
+      "n": 32,
+      "fp16": 29,
+      "kd1": 27,
+      "both": 26,
+      "fp16_accuracy": 0.90625,
+      "kd1_accuracy": 0.84375,
+      "delta_pp": -6.25,
+      "retention": 0.896551724137931,
+      "lost": 3,
+      "gained": 1,
+      "held_out": 660
+    },
+    "mmlu": {
+      "n": 285,
+      "fp16": 192,
+      "kd1": 165,
+      "both": 146,
+      "fp16_accuracy": 0.6736842105263158,
+      "kd1_accuracy": 0.5789473684210527,
+      "delta_pp": -9.473684210526315,
+      "retention": 0.7604166666666666,
+      "lost": 46,
+      "gained": 19,
+      "held_out": 14042
+    },
+    "humaneval": {
+      "n": 16,
+      "fp16": 12,
+      "kd1": 11,
+      "both": 10,
+      "fp16_accuracy": 0.75,
+      "kd1_accuracy": 0.6875,
+      "delta_pp": -6.25,
+      "retention": 0.8333333333333334,
+      "lost": 2,
+      "gained": 1,
+      "held_out": 82
+    }
+  },
+  "protocol": "36abea6fbf8a525a42aae2cc6d71006dfeb906c15b7894a059d21cef9c212ce1",
+  "plan": "0888699a882d898e7e17b0045cd14c5a967cd5c65877b065d8ffec23003d284e",
+  "overlay": {
+    "sha256": "cda6b6b0761ee1d3e643de00aebb6c90f9a600ad1442aebdb3912c1ad9443e6d",
+    "scales": 1736441856,
+    "seconds": 10.153100576950237,
+    "matrices": 252,
+    "readback": true
+  },
+  "quick": {
+    "audit": {
+      "matrices": 252,
+      "unchanged": 147,
+      "group": 4,
+      "code_limit": 1,
+      "overlay_only": true,
+      "block": 4096,
+      "seed": "width",
+      "basis": "signed Hadamard"
+    },
+    "seconds": 256.47597654303536,
+    "peak_bytes": 19877992448
+  },
+  "sources": {
+    "gsm8k": [
+      "openai/gsm8k",
+      "740312add88f781978c0658806c59bc2815b9866",
+      "main",
+      [
+        "test",
+        "train"
+      ]
+    ],
+    "mmlu": [
+      "cais/mmlu",
+      "c30699e8356da336a370243923dbaf21066bb9fe",
+      "all",
+      [
+        "dev",
+        "test",
+        "validation"
+      ]
+    ],
+    "humaneval": [
+      "openai/openai_humaneval",
+      "7dce6050a7d6d172f3cc5c32aa97f52fa1a2e544",
+      "openai_humaneval",
+      [
+        "test"
+      ]
+    ]
+  },
+  "base_commit": "7890ff54ebf32fac9285719f152ac7602439914f",
+  "code": {
+    "g4_multi.py": "a7b5045e5fbb304e733da4e7d8ce7cab2c49f40c22641d5f39a10228855ab025",
+    "g4_multi_report.py": "dbe478515404201564ae9e5a69fe7b81a6a9185dd6b6a91e01c379887db72992",
+    "training_free.py": "36a0786824c2cba955cf60166c8c9bded926d1d836e1608797935b94ed8b2abb",
+    "g4_kd.py": "99428e28b146a53f34c92f81792ab9aa304994e6bf74e63a3d54c79599e8c2fa",
+    "activation.py": "277de8706388d3c30a3e4d56524bdf342a6ebf95a6bf68b5ad724236f25f380a",
+    "calibrated_gptq.py": "a16e367c530bb20c058c95271a2ea231026e29b638952831e10dbecaab3d2a99",
+    "calibration_eval.py": "90ffccda291fac78f0e8100f3af51185b528e36e05bf6e77b7a89145259ea037",
+    "ternary_geometry.py": "2444e8e897e87146e6b15fa29f3904e022c784cf47b7cc68be163540ef0de784",
+    "g4_score.py": "45ad9fe26f5080364ec8d9d1ee449662c2b8824cf2cc7bc17138b53de495f12b",
+    "ayot_prepare.py": "23abbb81bc5f83b7bdc7af42406ee7937c37ed481102f843cfe0fadd80bda624",
+    "g4_multi_pipeline.py": "b8a1143526aa280adacdb4ecd833cf7a42e0cc18385e81835353368bff277a4f",
+    "g4_multi_eval.py": "619afce7499657ffe70b70e364f0bd066bb9a671ab073f9f85694b863c2af1ed",
+    "g4_multi_human.py": "84d5cfc8e04270e67a140413544d9d37f72953b05415f2fe2725098e04dff79d"
+  },
+  "baseline_revision": "b968826d9c46dd6066d109eabc6255188de91218",
+  "final": {
+    "14B": {
+      "mmlu": {
+        "n": 14042,
+        "fp16": 10534,
+        "kd1": 9290,
+        "both": 8733,
+        "fp16_accuracy": 0.7501780373166216,
+        "kd1_accuracy": 0.6615866685657313,
+        "delta_pp": -8.85913687508902,
+        "retention": 0.8290298082399848,
+        "lost": 1801,
+        "gained": 557
+      },
+      "gsm8k": {
+        "n": 660,
+        "fp16": 617,
+        "kd1": 557,
+        "both": 540,
+        "fp16_accuracy": 0.9348484848484848,
+        "kd1_accuracy": 0.843939393939394,
+        "delta_pp": -9.090909090909092,
+        "retention": 0.8752025931928687,
+        "lost": 77,
+        "gained": 17
+      },
+      "humaneval": {
+        "n": 82,
+        "fp16": 74,
+        "kd1": 64,
+        "both": 61,
+        "fp16_accuracy": 0.9024390243902439,
+        "kd1_accuracy": 0.7804878048780488,
+        "delta_pp": -12.195121951219512,
+        "retention": 0.8243243243243243,
+        "lost": 13,
+        "gained": 3
+      }
+    },
+    "4B": {
+      "mmlu": {
+        "n": 14042,
+        "fp16": 9309,
+        "kd1": 6958,
+        "both": 5873,
+        "fp16_accuracy": 0.6629397521720553,
+        "kd1_accuracy": 0.4955134596211366,
+        "delta_pp": -16.742629255091867,
+        "retention": 0.630894832957353,
+        "lost": 3436,
+        "gained": 1085
+      },
+      "gsm8k": {
+        "n": 660,
+        "fp16": 593,
+        "kd1": 487,
+        "both": 462,
+        "fp16_accuracy": 0.8984848484848484,
+        "kd1_accuracy": 0.7378787878787879,
+        "delta_pp": -16.060606060606062,
+        "retention": 0.7790893760539629,
+        "lost": 131,
+        "gained": 25
+      },
+      "humaneval": {
+        "n": 82,
+        "fp16": 60,
+        "kd1": 50,
+        "both": 43,
+        "fp16_accuracy": 0.7317073170731707,
+        "kd1_accuracy": 0.6097560975609756,
+        "delta_pp": -12.195121951219512,
+        "retention": 0.7166666666666667,
+        "lost": 17,
+        "gained": 7
+      }
+    },
+    "Llama": {
+      "mmlu": {
+        "n": 14042,
+        "fp16": 9173,
+        "kd1": 7038,
+        "both": 6018,
+        "fp16_accuracy": 0.6532545221478422,
+        "kd1_accuracy": 0.5012106537530266,
+        "delta_pp": -15.204386839481556,
+        "retention": 0.6560558159816854,
+        "lost": 3155,
+        "gained": 1020
+      },
+      "gsm8k": {
+        "n": 660,
+        "fp16": 562,
+        "kd1": 466,
+        "both": 440,
+        "fp16_accuracy": 0.8515151515151516,
+        "kd1_accuracy": 0.706060606060606,
+        "delta_pp": -14.545454545454545,
+        "retention": 0.7829181494661922,
+        "lost": 122,
+        "gained": 26
+      },
+      "humaneval": {
+        "n": 82,
+        "fp16": 55,
+        "kd1": 37,
+        "both": 31,
+        "fp16_accuracy": 0.6707317073170732,
+        "kd1_accuracy": 0.45121951219512196,
+        "delta_pp": -21.951219512195124,
+        "retention": 0.5636363636363636,
+        "lost": 24,
+        "gained": 6
+      }
+    },
+    "8B": {
+      "mmlu": {
+        "n": 14042,
+        "fp16": 9372,
+        "kd1": 7714,
+        "both": 6832,
+        "fp16_accuracy": 0.6674262925509187,
+        "kd1_accuracy": 0.5493519441674976,
+        "delta_pp": -11.807434838342116,
+        "retention": 0.7289799402475459,
+        "lost": 2540,
+        "gained": 882
+      },
+      "gsm8k": {
+        "n": 660,
+        "fp16": 610,
+        "kd1": 579,
+        "both": 564,
+        "fp16_accuracy": 0.9242424242424242,
+        "kd1_accuracy": 0.8772727272727273,
+        "delta_pp": -4.696969696969697,
+        "retention": 0.9245901639344263,
+        "lost": 46,
+        "gained": 15
+      },
+      "humaneval": {
+        "n": 82,
+        "fp16": 69,
+        "kd1": 59,
+        "both": 56,
+        "fp16_accuracy": 0.8414634146341463,
+        "kd1_accuracy": 0.7195121951219512,
+        "delta_pp": -12.195121951219512,
+        "retention": 0.8115942028985508,
+        "lost": 13,
+        "gained": 3
+      }
+    }
+  },
+  "llama": "0e9e39f249a16976918f6564b8830bc894c89659: verified four weight shards, 224 projections, widths 4096 and 14336, block 2048",
+  "commands": [
+    "bash run_ayot.sh g4_multi.py prepare Llama",
+    "bash run_ayot.sh g4_multi.py convert 14B",
+    "bash run_ayot.sh g4_multi.py distill 14B",
+    "bash run_ayot.sh g4_multi.py quick 14B",
+    "bash run_ayot.sh g4_multi.py convert 4B",
+    "bash run_ayot.sh g4_multi.py distill 4B",
+    "bash run_ayot.sh g4_multi.py quick 4B",
+    "bash run_ayot.sh g4_multi.py convert Llama",
+    "bash run_ayot.sh g4_multi.py distill Llama",
+    "python3 g4_multi_human.py",
+    "python3 -u g4_multi_pipeline.py",
+    "python3 g4_multi_report.py"
+  ],
+  "freeze": {
+    "hashes": {
+      "output/ayot/protocol.json": "36abea6fbf8a525a42aae2cc6d71006dfeb906c15b7894a059d21cef9c212ce1",
+      "output/g4_kd_low_lr/plan.json": "0888699a882d898e7e17b0045cd14c5a967cd5c65877b065d8ffec23003d284e",
+      "output/g4_kd_low_lr/KD1/model.json": "e210edaffe6285edaa11377a00c192e744657c81a36f3f33bf18f692b507a6aa",
+      "output/g4_kd_low_lr/inputs.json": "2453dc2d13bd3d4831107b8fb8880426630d47f5556a636cef7e39b8bd0dca9b",
+      "output/g4_kd_low_lr/selection.json": "af332ae3790ea23860ea01a2b7fc9947ab69642c66de66c9313c3256dd3c9259",
+      "output/g4_multi/development.json": "9dba77d5c1c911ecfd21f61f2cd7d68075546115ab1cf5f1e0c77717e64083ec",
+      "output/g4_multi/14B/B/source.json": "a5ab74c660baf46db1d5d8d08fa31c23a06a849f9e86e32ae809bc62467cba9e",
+      "output/g4_multi/14B/B/conversion.json": "2f6c06e2d708b64a1a17e5366a28d714e49906743beb4fca6f0d0a6d1e6b827c",
+      "output/g4_multi/14B/KD1/model.json": "7f99dd30d3dc494e788d3f9453190d970c6057b307d0dbf5603f16691e28315f",
+      "output/g4_multi/14B/KD1/inputs.json": "60faf0bd15b2fae9d7804955e7612eeb9d976aeb1b41f86af8448450c44fca39",
+      "output/g4_multi/14B/quick/KD1/quick.json": "18699781b8c78869afab0fc1fccdf9e7d07570acd86800d2ff44b82089b8b11a",
+      "output/g4_multi/4B/B/source.json": "6e4ed3a8cbed92c8d8d59b139b89837eda926965c50945d4d23600c8c88c187f",
+      "output/g4_multi/4B/B/conversion.json": "2bbadbe7c94f9d1c065ba2710ad00a89bf5a8cf248bbf2db058273d44e2397d6",
+      "output/g4_multi/4B/KD1/model.json": "da08792f9669d5184e80086a5cff574e606c76ddadb62efd146008575b71f636",
+      "output/g4_multi/4B/KD1/inputs.json": "9b2c243cb4a312fa117e370c5722d7d19af4a70a26a31e869883142cc8d3aa78",
+      "output/g4_multi/4B/quick/KD1/quick.json": "452e5ee728daec45efee07bf951bd5522347695efbc4fd63c2f7f6064c07236d",
+      "output/g4_multi/Llama/B/source.json": "2e13618ad8c92d3ab0d827aa1765c69efa0a302a1aa86b33878e6b54f1d4d2ed",
+      "output/g4_multi/Llama/B/conversion.json": "a52e4b124b76112ba8b5fe68b927093f2d3a6c9761a1fe5cc7ea926d7b59eb95",
+      "output/g4_multi/Llama/KD1/model.json": "1733b41e7335c4e14e042b4450b88828c7be148fff692c24b01a48ff48d1acab",
+      "output/g4_multi/Llama/KD1/inputs.json": "7326b7262d8f1d86f791c166b94c8a83f70d77f2d3159d3b71e1814317993d58",
+      "output/g4_multi/Llama/quick/KD1/quick.json": "21d41ec322995a53e5c0cfd9ebbeb9d3367e2de782c9d9c0dd604ab79ed8219e",
+      "g4_multi.py": "a7b5045e5fbb304e733da4e7d8ce7cab2c49f40c22641d5f39a10228855ab025",
+      "g4_multi_eval.py": "619afce7499657ffe70b70e364f0bd066bb9a671ab073f9f85694b863c2af1ed",
+      "g4_multi_pipeline.py": "b8a1143526aa280adacdb4ecd833cf7a42e0cc18385e81835353368bff277a4f",
+      "g4_multi_report.py": "dbe478515404201564ae9e5a69fe7b81a6a9185dd6b6a91e01c379887db72992",
+      "g4_score.py": "45ad9fe26f5080364ec8d9d1ee449662c2b8824cf2cc7bc17138b53de495f12b",
+      "ayot_tasks.py": "7ff51abf3332d0d340a8b1e19f002a5d5b2984f8286750218bb5e1f5414bcf2b",
+      "ayot_check.py": "623e7f27ee2aff5ff4da8d4619b6a1310deb173e99c9d484ba4ff1a08d7500c6",
+      "ayot_eval.py": "196c563934b3e5847df50e7f918a3e38067f227e08493231797c4d7bbfec35c6",
+      "ayot_human.py": "0b48a3de0d76659d63147d07adbc4dc0d6ec6e723152ded6ebfb5af5c98d6aaf",
+      "activation.py": "277de8706388d3c30a3e4d56524bdf342a6ebf95a6bf68b5ad724236f25f380a",
+      "calibration_eval.py": "90ffccda291fac78f0e8100f3af51185b528e36e05bf6e77b7a89145259ea037",
+      "training_free.py": "36a0786824c2cba955cf60166c8c9bded926d1d836e1608797935b94ed8b2abb",
+      "calibrated_gptq.py": "a16e367c530bb20c058c95271a2ea231026e29b638952831e10dbecaab3d2a99",
+      "ternary_geometry.py": "2444e8e897e87146e6b15fa29f3904e022c784cf47b7cc68be163540ef0de784",
+      "ayot_prepare.py": "23abbb81bc5f83b7bdc7af42406ee7937c37ed481102f843cfe0fadd80bda624"
+    },
+    "models": [
+      "14B",
+      "4B",
+      "Llama",
+      "8B"
+    ],
+    "limits": {
+      "gsm8k": 768,
+      "humaneval": 1024,
+      "mmlu": 1
+    },
+    "greedy": true,
+    "conditions": "FP16 and fixed B G4 token A8 KD1, LR 0.0001, 128 steps"
+  },
+  "14B": {
+    "final_runs": {
+      "FP16": {
+        "seconds": 5178.1255348999985,
+        "audit": {},
+        "peak_bytes": 34634365440
+      },
+      "KD1": {
+        "seconds": 7566.218381984043,
+        "audit": {
+          "matrices": 280,
+          "unchanged": 163,
+          "group": 4,
+          "code_limit": 1,
+          "overlay_only": true,
+          "block": 1024,
+          "seed": "width",
+          "basis": "signed Hadamard",
+          "verified_token_int8": 280
+        },
+        "peak_bytes": 37777157632
+      }
+    },
+    "development": {
+      "gsm8k": {
+        "n": 32,
+        "fp16": 29,
+        "kd1": 23,
+        "both": 23,
+        "fp16_accuracy": 0.90625,
+        "kd1_accuracy": 0.71875,
+        "delta_pp": -18.75,
+        "retention": 0.7931034482758621,
+        "lost": 6,
+        "gained": 0
+      },
+      "mmlu": {
+        "n": 285,
+        "fp16": 220,
+        "kd1": 191,
+        "both": 179,
+        "fp16_accuracy": 0.7719298245614035,
+        "kd1_accuracy": 0.6701754385964912,
+        "delta_pp": -10.175438596491228,
+        "retention": 0.8136363636363636,
+        "lost": 41,
+        "gained": 12
+      },
+      "humaneval": {
+        "n": 16,
+        "fp16": 14,
+        "kd1": 11,
+        "both": 11,
+        "fp16_accuracy": 0.875,
+        "kd1_accuracy": 0.6875,
+        "delta_pp": -18.75,
+        "retention": 0.7857142857142857,
+        "lost": 3,
+        "gained": 0
+      }
+    },
+    "quick": {
+      "FP16": {
+        "seconds": 251.6233386589447,
+        "audit": {},
+        "peak_bytes": 32291690496
+      },
+      "KD1": {
+        "seconds": 340.972391739022,
+        "audit": {
+          "matrices": 280,
+          "unchanged": 163,
+          "group": 4,
+          "code_limit": 1,
+          "overlay_only": true,
+          "block": 1024,
+          "seed": "width",
+          "basis": "signed Hadamard",
+          "verified_token_int8": 280
+        },
+        "peak_bytes": 33992253440
+      }
+    },
+    "B/source": {
+      "revision": "40c069824f4251a91eefaf281ebe4c544efd3e18",
+      "matrices": 280,
+      "widths": [
+        5120,
+        17408
+      ],
+      "block": 1024,
+      "scales": 3303014400,
+      "parameters": 14768307200,
+      "eos": [
+        151645,
+        151643
+      ]
+    },
+    "B/conversion": {
+      "seconds": 6346.2557442920515,
+      "peak_bytes": 73324182528,
+      "sample": "038e6baf23d3ad4df3b912315153216f24e89d0b4bb04bd4eb14168b72d83996",
+      "sha256": "45c4a544d6cf2ce230b9d29fdaeb174883509b5ce47bfb565bb7843901756837"
+    },
+    "KD1/model": {
+      "sha256": "7b35aa6f9e951b2fd62ccf4e7a1ba90b7e2b2a9164b7c9fe867166844535d19a",
+      "seconds": 1570.2247346109943,
+      "peak_bytes": 77741151744,
+      "readback": true,
+      "scales": 3303014400
+    }
+  },
+  "4B": {
+    "final_runs": {
+      "FP16": {
+        "seconds": 2648.511221873923,
+        "audit": {},
+        "peak_bytes": 11834357248
+      },
+      "KD1": {
+        "seconds": 3844.2162019700045,
+        "audit": {
+          "matrices": 252,
+          "unchanged": 146,
+          "group": 4,
+          "code_limit": 1,
+          "overlay_only": true,
+          "block": 512,
+          "seed": "width",
+          "basis": "signed Hadamard",
+          "verified_token_int8": 252
+        },
+        "peak_bytes": 13593393664
+      }
+    },
+    "development": {
+      "gsm8k": {
+        "n": 32,
+        "fp16": 29,
+        "kd1": 25,
+        "both": 25,
+        "fp16_accuracy": 0.90625,
+        "kd1_accuracy": 0.78125,
+        "delta_pp": -12.5,
+        "retention": 0.8620689655172413,
+        "lost": 4,
+        "gained": 0
+      },
+      "mmlu": {
+        "n": 285,
+        "fp16": 194,
+        "kd1": 137,
+        "both": 119,
+        "fp16_accuracy": 0.6807017543859649,
+        "kd1_accuracy": 0.4807017543859649,
+        "delta_pp": -20.0,
+        "retention": 0.6134020618556701,
+        "lost": 75,
+        "gained": 18
+      },
+      "humaneval": {
+        "n": 16,
+        "fp16": 13,
+        "kd1": 9,
+        "both": 9,
+        "fp16_accuracy": 0.8125,
+        "kd1_accuracy": 0.5625,
+        "delta_pp": -25.0,
+        "retention": 0.6923076923076923,
+        "lost": 4,
+        "gained": 0
+      }
+    },
+    "quick": {
+      "FP16": {
+        "seconds": 136.48592987202574,
+        "audit": {},
+        "peak_bytes": 10116649984
+      },
+      "KD1": {
+        "seconds": 302.7443810449913,
+        "audit": {
+          "matrices": 252,
+          "unchanged": 146,
+          "group": 4,
+          "code_limit": 1,
+          "overlay_only": true,
+          "block": 512,
+          "seed": "width",
+          "basis": "signed Hadamard",
+          "verified_token_int8": 252
+        },
+        "peak_bytes": 11410197504
+      }
+    },
+    "B/source": {
+      "revision": "1cfa9a7208912126459214e8b04321603b3df60c",
+      "matrices": 252,
+      "widths": [
+        2560,
+        4096,
+        9728
+      ],
+      "block": 512,
+      "scales": 908328960,
+      "parameters": 4022468096,
+      "eos": [
+        151645,
+        151643
+      ]
+    },
+    "B/conversion": {
+      "seconds": 1600.1174365830375,
+      "peak_bytes": 30758733824,
+      "sample": "038e6baf23d3ad4df3b912315153216f24e89d0b4bb04bd4eb14168b72d83996",
+      "sha256": "d4232bac6fabd440600f7dc041c254ae1ffff1839ead7996bf30697975c39de3"
+    },
+    "KD1/model": {
+      "sha256": "b2e401e838b3f684f2ef065fb009625c5be3cdfaad78affdd3181e821a4d996f",
+      "seconds": 432.35109376499895,
+      "peak_bytes": 48444864000,
+      "readback": true,
+      "scales": 908328960
+    }
+  },
+  "Llama": {
+    "final_runs": {
+      "FP16": {
+        "seconds": 3488.423108065035,
+        "audit": {},
+        "peak_bytes": 20169410560
+      },
+      "KD1": {
+        "seconds": 5567.391201520921,
+        "audit": {
+          "matrices": 224,
+          "unchanged": 67,
+          "group": 4,
+          "code_limit": 1,
+          "overlay_only": true,
+          "block": 2048,
+          "seed": "width",
+          "basis": "signed Hadamard",
+          "verified_token_int8": 224
+        },
+        "peak_bytes": 22759429632
+      }
+    },
+    "development": {
+      "gsm8k": {
+        "n": 32,
+        "fp16": 26,
+        "kd1": 21,
+        "both": 16,
+        "fp16_accuracy": 0.8125,
+        "kd1_accuracy": 0.65625,
+        "delta_pp": -15.625,
+        "retention": 0.6153846153846154,
+        "lost": 10,
+        "gained": 5
+      },
+      "mmlu": {
+        "n": 285,
+        "fp16": 195,
+        "kd1": 127,
+        "both": 114,
+        "fp16_accuracy": 0.6842105263157895,
+        "kd1_accuracy": 0.4456140350877193,
+        "delta_pp": -23.859649122807017,
+        "retention": 0.5846153846153846,
+        "lost": 81,
+        "gained": 13
+      },
+      "humaneval": {
+        "n": 16,
+        "fp16": 9,
+        "kd1": 7,
+        "both": 6,
+        "fp16_accuracy": 0.5625,
+        "kd1_accuracy": 0.4375,
+        "delta_pp": -12.5,
+        "retention": 0.6666666666666666,
+        "lost": 3,
+        "gained": 1
+      }
+    },
+    "quick": {
+      "FP16": {
+        "seconds": 193.24672939407174,
+        "audit": {},
+        "peak_bytes": 18372971520
+      },
+      "KD1": {
+        "seconds": 295.75562205002643,
+        "audit": {
+          "matrices": 224,
+          "unchanged": 67,
+          "group": 4,
+          "code_limit": 1,
+          "overlay_only": true,
+          "block": 2048,
+          "seed": "width",
+          "basis": "signed Hadamard",
+          "verified_token_int8": 224
+        },
+        "peak_bytes": 19837321216
+      }
+    },
+    "B/source": {
+      "revision": "0e9e39f249a16976918f6564b8830bc894c89659",
+      "matrices": 224,
+      "widths": [
+        4096,
+        14336
+      ],
+      "block": 2048,
+      "scales": 1744830464,
+      "parameters": 8030261248,
+      "eos": [
+        128001,
+        128008,
+        128009
+      ]
+    },
+    "B/calibration": {
+      "sample": "65a9db70b8f3566ec49c21ab1fa1543a43ffc23e073c28a8cd9067d6d1e0f95d",
+      "model": "0e9e39f249a16976918f6564b8830bc894c89659",
+      "hashes": {
+        "general": "0a571391f5a12a5b67ff0256b5270f888219ffbecc5c6ef83099d71d88dcf455",
+        "dialogue": "18912a339842da5a3a128a1d37db7891ef6a167e2b0ecd8a5eb0ae9b5d0f75d0",
+        "math": "db23d7e12e05b89770b2cf1dc3cf1b4df5c481a9934f45de3b33472c45a305de",
+        "code": "8432d055872b67870722e4e5f907526de9b8930c9b058f4a703bb5778967a234"
+      }
+    },
+    "B/conversion": {
+      "seconds": 2950.7471974119544,
+      "peak_bytes": 50014516224,
+      "sample": "65a9db70b8f3566ec49c21ab1fa1543a43ffc23e073c28a8cd9067d6d1e0f95d",
+      "sha256": "a11dc17500bccba9d66431d06ca62dbc6e5463a2ae2367c24aa72aac8c334ece"
+    },
+    "KD1/model": {
+      "sha256": "2b7a18c4424da5bfc31de9d2e91d0b244ab5f0ae45c56a33ae5df9ff22bf7c24",
+      "seconds": 684.1150814110879,
+      "peak_bytes": 74969184256,
+      "readback": true,
+      "scales": 1744830464
+    }
+  },
+  "8B": {
+    "quick": {
+      "KD1": {
+        "audit": {
+          "matrices": 252,
+          "unchanged": 147,
+          "group": 4,
+          "code_limit": 1,
+          "overlay_only": true,
+          "block": 4096,
+          "seed": "width",
+          "basis": "signed Hadamard"
+        },
+        "seconds": 256.47597654303536,
+        "peak_bytes": 19877992448
+      }
+    },
+    "final_runs": {
+      "FP16": {
+        "seconds": 3662.47348511999,
+        "audit": {},
+        "peak_bytes": 20570104320
+      },
+      "KD1": {
+        "seconds": 6439.909183254,
+        "audit": {
+          "matrices": 252,
+          "unchanged": 147,
+          "group": 4,
+          "code_limit": 1,
+          "overlay_only": true,
+          "block": 4096,
+          "seed": "width",
+          "basis": "signed Hadamard",
+          "verified_token_int8": 252
+        },
+        "peak_bytes": 22823790080
+      }
+    }
+  }
+}

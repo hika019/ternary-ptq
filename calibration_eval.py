@@ -18,15 +18,17 @@ from quantize import PROJECTIONS, source_tensors
 NAMES = {f"model.layers.{i}.{p}" for i in range(36) for p in PROJECTIONS}
 
 
-def load_gptq(model, mode, *, root=ROOT, input_rotation=False, geometry=Geometry()):
+def load_gptq(model, mode, *, root=ROOT, input_rotation=False, geometry=Geometry(),
+              names=NAMES, checkpoint=None):
+    checkpoint = checkpoint or source()
     group = geometry.group
     rotated = mode == "D"
     path = root / mode / ("rotated.safetensors" if rotated else "model.safetensors")
-    with safe_open(path, framework="pt") as f, source_tensors(source()) as src:
-        kept = set(src) - {n + ".weight" for n in NAMES}
+    with safe_open(path, framework="pt") as f, source_tensors(checkpoint) as src:
+        kept = set(src) - {n + ".weight" for n in names}
         expected = kept
         if rotated:
-            if f.metadata() != geometry.metadata(REVISION):
+            if f.metadata() != geometry.metadata(checkpoint.name):
                 raise ValueError("invalid D rotation metadata")
             signs, matrices = rotations(model.device, geometry)
             expected = {f"signs.{width}" for width in signs}
@@ -34,7 +36,7 @@ def load_gptq(model, mode, *, root=ROOT, input_rotation=False, geometry=Geometry
                 saved = f.get_tensor(f"signs.{width}")
                 if saved.dtype != torch.int8 or not torch.equal(saved, reference):
                     raise ValueError("rotation signs differ")
-        if set(f.keys()) != expected | {f"{n}.{k}" for n in NAMES for k in FIELDS}:
+        if set(f.keys()) != expected | {f"{n}.{k}" for n in names for k in FIELDS}:
             raise ValueError("unexpected GPTQ keys")
         for k in kept:
             b = src[k].get_tensor(k)
@@ -47,7 +49,7 @@ def load_gptq(model, mode, *, root=ROOT, input_rotation=False, geometry=Geometry
             a = f.get_tensor(k)
             if a.dtype != b.dtype or not torch.equal(a.view(torch.uint8), b.view(torch.uint8)):
                 raise ValueError(f"changed weight {k}")
-        for n in sorted(NAMES):
+        for n in sorted(names):
             weight = model.get_submodule(n).weight
             rows, width = weight.shape
             shapes = dict(qweight=(width//8, rows), qzeros=(width//group, rows//8),
@@ -62,10 +64,10 @@ def load_gptq(model, mode, *, root=ROOT, input_rotation=False, geometry=Geometry
                 deq = deq.to(weight.device) @ matrices[width].T
             weight.copy_(deq)
     if rotated:
-        return dict(matrices=len(NAMES), unchanged=len(kept), group=group, code_limit=1,
+        return dict(matrices=len(names), unchanged=len(kept), group=group, code_limit=1,
                     overlay_only=True, block=geometry.block, seed="width",
                     basis="signed Hadamard")
-    return dict(matrices=len(NAMES), unchanged=len(kept), group=32, code_limit=1)
+    return dict(matrices=len(names), unchanged=len(kept), group=32, code_limit=1)
 
 
 def load_bonsai(model, *, root=ROOT, input_rotation=False):

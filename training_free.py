@@ -207,11 +207,11 @@ def robust_factors(h, recompute, events, geometry, label):
 @torch.inference_mode()
 def convert_candidate(target, ids, asymmetric, method, *, alpha=1.0, passes=1,
                       weighted=False, local=False, heldout=None, diagnostics=None,
-                      geometry=Geometry()):
+                      geometry=Geometry(), src=None):
     from openbonsai.adapters import load_adapter
     from openbonsai.stages.quantize import capture_layer0_inputs, capture_layer_kwargs
 
-    src = source()
+    src = src or source()
     model = original(src)
     adapter = load_adapter(str(src), local_files_only=True)
     batches = capture_layer0_inputs(model, adapter, ids, 4, model.device)
@@ -298,12 +298,12 @@ def convert_candidate(target, ids, asymmetric, method, *, alpha=1.0, passes=1,
         if method == "joint81" and i == 0:
             torch.cuda.synchronize()
             seconds = monotonic() - started
-            profile = dict(seconds=seconds, estimated_seconds=36*seconds,
+            profile = dict(seconds=seconds, estimated_seconds=len(model.model.layers)*seconds,
                            peak_allocated_bytes=torch.cuda.max_memory_allocated(),
                            peak_reserved_bytes=torch.cuda.max_memory_reserved())
             print(profile, flush=True)
             if diagnostics is not None:
                 diagnostics["first_layer"] = profile
-        print(target, i+1, "/ 36", round(monotonic()-started, 2), "s", flush=True)
+        print(target, i+1, "/", len(model.model.layers), round(monotonic()-started, 2), "s", flush=True)
     save_checkpoint(target, "D", tensors, src, geometry)
     return changes

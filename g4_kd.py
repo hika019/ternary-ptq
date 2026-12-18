@@ -77,11 +77,11 @@ def losses(teacher, student, ids, hidden):
     return k, h
 
 
-def export(folder, modules):
+def export(folder, modules, weights=WEIGHTS):
     path = folder / "D/rotated.safetensors"
     path.parent.mkdir()
-    tensors = load_file(WEIGHTS)
-    with safe_open(WEIGHTS, framework="pt") as f:
+    tensors = load_file(weights)
+    with safe_open(weights, framework="pt") as f:
         metadata = f.metadata()
     for name, module in modules.items():
         value = module.scales().T.contiguous().cpu()

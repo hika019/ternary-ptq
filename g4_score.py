@@ -12,9 +12,9 @@ PRIOR = Path("output/ayot")
 ANSWER = re.compile(r"(?i)\b(?:(?:final\s+)?answer\s*:|final\s+answer(?=\s+(?:[+$\d-]|\\\$)))")
 
 
-def parse(row):
+def parse(row, eos=(151645, 151643)):
     tokens = row["tokens"]
-    if len(tokens) >= LIMIT["gsm8k"] and not {151645, 151643}.intersection(tokens):
+    if len(tokens) >= LIMIT["gsm8k"] and not set(eos).intersection(tokens):
         return None, "limit"
     final = extract("gsm8k", row["text"])[0].replace("**", "")
     if not final:
