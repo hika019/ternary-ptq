@@ -171,3 +171,61 @@ done
 
 [手順2.6・3の中間報告](STEP_2_6_REPORT.md)に、ブロック内補償を使った巡回数・グループ幅・Hadamard回転幅の比較と再測定方法をまとめた。
 [測定JSON](results/ternary_layers/8B-step-2-6.json)から `python3 step26_report.py` で報告書を再生成できる。
+
+## 蒸留済みG4モデルの保存とW1.58A8推論
+
+`ternary_inference.py` の `export` は元モデルと変換済みGPTQから独立したモデル一式を作る。
+`load` はそのディレクトリだけを使う。以下は既存のKD1成果物を使う実行例。
+`export` には未作成の出力先を指定する。既に書き出したモデルは `load` から実行できる。
+
+```bash
+bash run_ayot.sh -m unittest -v test_ternary_inference
+bash run_ayot.sh ternary_run.py export 4B output/ternary4
+bash run_ayot.sh ternary_run.py load 4B output/ternary4
+bash run_ayot.sh ternary_run.py check 4B output/ternary4
+bash run_ayot.sh ternary_run.py bench 4B output/ternary4
+```
+
+`check` は既存の評価環境、元モデル、KD1差分と `output/validation.txt` を使う。
+先頭16トークンで各層のA8と出力を検査し、先頭128トークンの旧logitsを
+`output/ternary4.pt` に保存する。`bench` はこの記録を使い、測定結果を
+`output/ternary4.json` に書き出す。別構造の確認には `Llama` と
+`output/ternary_llama` を指定する。
+
+PyTorch、Transformers、safetensorsがあればPythonから読み込める。
+GPUの圧縮演算にはTritonも必要。
+
+```python
+import torch
+from transformers import AutoTokenizer
+from ternary_inference import load
+
+folder = "output/ternary4"
+tokenizer = AutoTokenizer.from_pretrained(folder, local_files_only=True)
+model = load(folder, backend="cuda", device="cuda")
+ids = tokenizer("The capital of Japan is", return_tensors="pt").input_ids.cuda()
+with torch.inference_mode():
+    result = model.generate(ids, max_new_tokens=16, do_sample=False)
+print(tokenizer.decode(result[0]))
+```
+
+| backend | 処理 |
+|---|---|
+| `reference`（既定） | 重みを参照型に復元し、回転とA8化の後に通常のLinearを実行 |
+| `integer` | 小規模な照合用。各層を一時展開し、PyTorchで区間順に整数内積を計算 |
+| `ordered` | GPU上で2bit重みを読み、スケール区間順にFP32加算 |
+| `cuda` | G4・トークン単位A8ではDP4Aと並列加算を使用。他の形状は区間順のカーネルを使用 |
+
+検証済みのモデル構造はQwen3とLlama。ロード時に構成から再作成するバッファは
+RoPEに対応する。回転には保存した符号と正規化Hadamard行列を使用する。
+本実装ではスケールを再量子化しない。G4・FP16スケールの場合、
+対象行列の重みあたりの容量は行末の端数を除き保存時5.6bit、圧縮推論時6bit。
+
+[GB10での測定記録](results/ternary_layers/4B-KD1-inference.json)では、
+Qwen3-4B KD1のバッチ1、WikiText-2 validation先頭128トークンで、
+参照経路からG4専用CUDA経路に切り替えると、常駐メモリは8.05 GBから3.55 GB、
+Decode中央値は65.03 msから34.47 ms、Prefill中央値は78.62 msから188.07 msに変化した。
+PPLは15.0545から15.0985に上がった。貪欲生成した8トークンは一致した。
+短い入力での動作検証に限られるため、既定は参照経路とする。
+
+[三値推論の検証報告と丸め位置による出力差の例](TERNARY_INFERENCE_REPORT.md)

@@ -1,0 +1,103 @@
+{
+  "model": "4B",
+  "split": "WikiText-2 validation prefix",
+  "batch": 1,
+  "matrix_file_bytes": 2543431680,
+  "gpu": "NVIDIA GB10",
+  "tokens": 128,
+  "file_bytes": 3337845578,
+  "reference": {
+    "load_peak": 8825881088,
+    "resident": 8048248832,
+    "matrix_bytes": 7266631680,
+    "lost": 0,
+    "gained": 0,
+    "max_abs": 0.0,
+    "kl": 0.0,
+    "agreement": 1.0,
+    "baseline_ppl": 15.054473876953125,
+    "candidate_ppl": 15.054473876953125,
+    "prefill_ms": [
+      77.8791100019589,
+      78.61891703214496,
+      79.34736390598118
+    ],
+    "decode_ms": [
+      64.64780808892101,
+      65.02774404361844,
+      65.30292704701424
+    ],
+    "inference_peak": 8115555840,
+    "greedy": [
+      17113,
+      389,
+      279,
+      9396,
+      6422,
+      659,
+      576,
+      3908
+    ]
+  },
+  "ordered": {
+    "load_peak": 4327008768,
+    "resident": 3549376512,
+    "matrix_bytes": 2724986880,
+    "lost": 0,
+    "gained": 1,
+    "max_abs": 1.047119140625,
+    "kl": 0.0017633098177611828,
+    "agreement": 0.984375,
+    "baseline_ppl": 15.054473876953125,
+    "candidate_ppl": 14.992907524108887
+  },
+  "cuda": {
+    "load_peak": 4327008768,
+    "resident": 3549376512,
+    "matrix_bytes": 2724986880,
+    "lost": 0,
+    "gained": 0,
+    "max_abs": 0.99609375,
+    "kl": 0.0018729588482528925,
+    "agreement": 0.9921875,
+    "baseline_ppl": 15.054473876953125,
+    "candidate_ppl": 15.09848403930664,
+    "prefill_ms": [
+      187.14101193472743,
+      188.07331495918334,
+      189.13984298706055
+    ],
+    "decode_ms": [
+      34.340518061071634,
+      34.46701401844621,
+      35.23214999586344
+    ],
+    "inference_peak": 3612095488,
+    "greedy": [
+      17113,
+      389,
+      279,
+      9396,
+      6422,
+      659,
+      576,
+      3908
+    ]
+  },
+  "method": "KD1 G4 token A8",
+  "timing": "2 warmups, 5 samples [min, median, max] ms. Prefill 128 then cached decode 1 with argmax.",
+  "memory": "PyTorch allocated bytes above start. Inference peak covers timed workload.",
+  "quality": "127 shifted labels for PPL, lost and gained. Agreement and KL cover 128 positions.",
+  "reference_audit": {
+    "Qwen3-4B": {
+      "file_bytes": 3337845578,
+      "layers_verified_16_tokens": 252,
+      "max_logit_diff_128_tokens": 0
+    },
+    "Llama-3.1-8B-Instruct": {
+      "file_bytes": 6997842597,
+      "layers_verified_16_tokens": 224,
+      "max_logit_diff_128_tokens": 0
+    }
+  }
+}
