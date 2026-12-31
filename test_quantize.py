@@ -26,7 +26,6 @@ class TestQuantization(unittest.TestCase):
                     quantize(torch.full((1, 32), bad), method)
 
     def test_exact_vs_exhaustive(self):
-        # Enumerate every ternary assignment on six nonzero entries.
         w = torch.zeros(20, 32)
         w[:, :6] = torch.randn(20, 6, generator=torch.Generator().manual_seed(5))
         q, _ = quantize(w, "exact")

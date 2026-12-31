@@ -212,7 +212,11 @@ bash run_ayot.sh ayot_choice.py FP16 A
 bash run_ayot.sh ayot_score.py
 python3 ayot_human.py FP16 A
 bash run_ayot.sh -m unittest -v
-bash run_ayot_remaining.sh
+bash run_ayot.sh ayot_prepare.py
+bash run_ayot.sh ayot_convert.py
+bash run_ayot.sh ayot_choice.py B C
+bash run_ayot.sh ayot_eval.py B C
+python3 ayot_human.py B C
 ```
 
 保存済みの問題別結果から集計と報告書だけを再生成する場合は、`python3 ayot_summary.py`、`python3 ayot_report.py` の順に実行する。

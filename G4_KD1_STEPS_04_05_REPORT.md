@@ -118,7 +118,6 @@ bash run_ayot.sh g4_multi.py distill 4B
 bash run_ayot.sh g4_multi.py quick 4B
 bash run_ayot.sh g4_multi.py convert Llama
 bash run_ayot.sh g4_multi.py distill Llama
-python3 g4_multi_human.py
 python3 -u g4_multi_pipeline.py
 python3 g4_multi_report.py
 ```

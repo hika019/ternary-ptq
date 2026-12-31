@@ -79,7 +79,6 @@ def replicate(base, exact, source):
 
 
 def residual_stats(ref, alt):
-    # Mean of token-wise metrics on the same target-predicting positions.
     a, b = ref.float(), alt.float()
     norm = a.norm(dim=-1).clamp_min(1e-12)
     return dict(cos=torch.nn.functional.cosine_similarity(a, b, dim=-1).mean().item(),

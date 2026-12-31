@@ -90,7 +90,6 @@ for method in int4 absmean exact; do
   run_comparison quantize.py "$method" "output/$method" --source "$model" || exit 1
 done
 run_comparison evaluate.py "$model"
-run_comparison layer_probe.py "$model"
 ```
 
 既存の出力ディレクトリは再利用するため、元のリビジョンが異なる場合は別の作業ディレクトリで実行する。
@@ -100,9 +99,7 @@ run_comparison layer_probe.py "$model"
 推論ではその積を FP16 にして元モデルの対応する Linear に設定し、全モデルを Transformers の SDPA で実行する。
 全語彙で log_softmax と確率計算に FP32 を使い、トークンごとの結果を FP64 で累積する。
 
-`output/comparison.json` は全文の集計結果、`output/layers.json` は補足調査の結果。
-補足調査では全窓を8等分して各区間の中央付近の窓を選び、1ブロックだけを量子化した場合の PPL を測る。
-配列の添字は0始まりのブロック番号。全文の PPL とは分けて、同じ8窓の baseline と比較する。
+`output/comparison.json` は全文の集計結果。
 
 ## 全層三値化の層別分析と規模別比較
 

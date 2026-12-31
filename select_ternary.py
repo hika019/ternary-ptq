@@ -111,7 +111,6 @@ def main(size):
     if size == "0.6B":
         recipes = candidates()
     else:
-        # Transfer all changes that beat Exact on 0.6B validation.
         recipes = json.loads((ROOT / "selection.json").read_text())["transfer"]
     scratch = copy.deepcopy(base)
     for recipe in recipes:

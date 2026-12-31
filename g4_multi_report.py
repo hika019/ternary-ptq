@@ -124,13 +124,13 @@ def main():
                     "g4_multi.py", "g4_multi_report.py", "training_free.py", "g4_kd.py",
                     "activation.py", "calibrated_gptq.py", "calibration_eval.py",
                     "ternary_geometry.py", "g4_score.py", "ayot_prepare.py", "g4_multi_pipeline.py",
-                    "g4_multi_eval.py", "g4_multi_human.py"))},
+                    "g4_multi_eval.py"))},
                 baseline_revision=protocol["model"], final={},
                 llama="0e9e39f249a16976918f6564b8830bc894c89659: verified four weight shards, 224 projections, widths 4096 and 14336, block 2048")
     data["commands"] = ["bash run_ayot.sh g4_multi.py prepare Llama"] + [
         f"bash run_ayot.sh g4_multi.py {action} {size}" for size in ("14B", "4B", "Llama")
         for action in ("convert", "distill", "quick") if size != "Llama" or action != "quick"
-    ] + ["python3 g4_multi_human.py", "python3 -u g4_multi_pipeline.py", "python3 g4_multi_report.py"]
+    ] + ["python3 -u g4_multi_pipeline.py", "python3 g4_multi_report.py"]
     frozen = Path("output/g4_multi/freeze.json")
     if frozen.exists():
         data["freeze"] = read(frozen)

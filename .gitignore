@@ -1,4 +1,5 @@
 __pycache__/
 .hf-cache/
+.venv
 output/
 validation*.log

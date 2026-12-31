@@ -139,7 +139,9 @@ def main():
                         "bash run_ayot.sh ayot_check.py", "bash run_ayot.sh ayot_eval.py FP16 A",
                         "bash run_ayot.sh ayot_choice.py FP16 A", "bash run_ayot.sh ayot_score.py",
                         "python3 ayot_human.py FP16 A", "bash run_ayot.sh -m unittest -v",
-                        "bash run_ayot_remaining.sh", "python3 ayot_summary.py", "python3 ayot_report.py"]
+                        "bash run_ayot.sh ayot_prepare.py", "bash run_ayot.sh ayot_convert.py",
+                        "bash run_ayot.sh ayot_choice.py B C", "bash run_ayot.sh ayot_eval.py B C",
+                        "python3 ayot_human.py B C", "python3 ayot_summary.py", "python3 ayot_report.py"]
     data["split_counts"] = {k: len(v) for k, v in protocol["dev"].items()}
     data["chat_sha256"] = hashlib.sha256(protocol["chat"].encode()).hexdigest()
     data["calibration_A"] = read(RESULT.with_name("8B-calibration.json"))
